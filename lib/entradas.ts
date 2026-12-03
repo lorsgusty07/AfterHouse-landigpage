@@ -1,5 +1,8 @@
-export type PackageId = 'general' | 'platinum' | 'diamond'
+export type IndividualPackageId = 'early_bird' | 'preventa_1' | 'preventa_2' | 'general'
+export type BoxPackageId = 'platinum' | 'diamond'
+export type PackageId = IndividualPackageId | BoxPackageId
 export type MetodoPago = 'yape' | 'plin' | 'bcp' | 'interbank'
+export type PresaleStatus = 'upcoming' | 'active' | 'expired'
 
 export type AsistenteInput = {
   nombres: string
@@ -49,59 +52,151 @@ export type PagoYapeRecord = {
   usado?: boolean
 }
 
-export const PACKAGES_CATALOG: Record<PackageId, { name: string; price: number; people: number; maxQty: number }> = {
-  general: { name: 'Entrada General', price: 20, people: 1, maxQty: 10 },
-  platinum: { name: 'Box Platinum', price: 300, people: 5, maxQty: 1 },
-  diamond: { name: 'Box Diamond', price: 600, people: 10, maxQty: 1 },
+export const PACKAGES_CATALOG: Record<
+  PackageId,
+  { name: string; price: number; people: number; maxQty: number; individual: boolean }
+> = {
+  early_bird: { name: 'Early Bird', price: 5, people: 1, maxQty: 10, individual: true },
+  preventa_1: { name: 'Preventa 1', price: 10, people: 1, maxQty: 10, individual: true },
+  preventa_2: { name: 'Preventa 2', price: 15, people: 1, maxQty: 10, individual: true },
+  general: { name: 'Entrada General', price: 20, people: 1, maxQty: 10, individual: true },
+  platinum: { name: 'Box Platinum', price: 300, people: 5, maxQty: 1, individual: false },
+  diamond: { name: 'Box Diamond', price: 600, people: 10, maxQty: 1, individual: false },
 }
 
-export const BOX_LIMITS: Record<'platinum' | 'diamond', number> = {
+export function isIndividualPackage(tipo: PackageId): tipo is IndividualPackageId {
+  return PACKAGES_CATALOG[tipo]?.individual ?? false
+}
+
+export const STOCK_LIMITS: Record<'early_bird' | 'platinum' | 'diamond', number> = {
+  early_bird: 30,
   platinum: 6,
   diamond: 3,
 }
 
-export type BoxAvailability = Record<
-  'platinum' | 'diamond',
-  { total: number; vendidos: number; disponibles: number }
->
+// Ventanas en hora de Perú (UTC-5)
+export const PRESALE_WINDOWS: Record<
+  'preventa_1' | 'preventa_2',
+  { start: number; end: number; label: string; startLabel: string }
+> = {
+  preventa_1: {
+    start: Date.parse('2026-12-03T00:00:00-05:00'),
+    end: Date.parse('2026-12-06T23:59:59.999-05:00'),
+    label: '3 al 6 de dic.',
+    startLabel: '3 de dic.',
+  },
+  preventa_2: {
+    start: Date.parse('2026-12-07T00:00:00-05:00'),
+    end: Date.parse('2026-12-11T23:59:59.999-05:00'),
+    label: '7 al 11 de dic.',
+    startLabel: '7 de dic.',
+  },
+}
 
-export function getBoxAvailability(
-  existingEntradas: Record<string, EntradaRecord> | null
-): BoxAvailability {
+export type StockInfo = { total: number; vendidos: number; disponibles: number }
+
+export type TicketAvailability = {
+  early_bird: StockInfo
+  platinum: StockInfo
+  diamond: StockInfo
+  ventanas: Record<'preventa_1' | 'preventa_2', PresaleStatus>
+}
+
+export function getPresaleStatus(
+  tipo: 'preventa_1' | 'preventa_2',
+  now: number = Date.now()
+): PresaleStatus {
+  const win = PRESALE_WINDOWS[tipo]
+  if (now < win.start) return 'upcoming'
+  if (now > win.end) return 'expired'
+  return 'active'
+}
+
+export function getTicketAvailability(
+  existingEntradas: Record<string, EntradaRecord> | null,
+  now: number = Date.now()
+): TicketAvailability {
+  let earlyBirdSold = 0
   let platinumSold = 0
   let diamondSold = 0
 
   if (existingEntradas) {
     for (const entrada of Object.values(existingEntradas)) {
       if (!entrada) continue
-      if (entrada.tipo === 'platinum') platinumSold += 1
-      else if (entrada.tipo === 'diamond') diamondSold += 1
+      if (entrada.tipo === 'early_bird') {
+        const count =
+          Array.isArray(entrada.asistentes) && entrada.asistentes.length > 0
+            ? entrada.asistentes.length
+            : Number(entrada.cantidad || 1)
+        earlyBirdSold += count
+      } else if (entrada.tipo === 'platinum') {
+        platinumSold += 1
+      } else if (entrada.tipo === 'diamond') {
+        diamondSold += 1
+      }
     }
   }
 
   return {
+    early_bird: {
+      total: STOCK_LIMITS.early_bird,
+      vendidos: earlyBirdSold,
+      disponibles: Math.max(0, STOCK_LIMITS.early_bird - earlyBirdSold),
+    },
     platinum: {
-      total: BOX_LIMITS.platinum,
+      total: STOCK_LIMITS.platinum,
       vendidos: platinumSold,
-      disponibles: Math.max(0, BOX_LIMITS.platinum - platinumSold),
+      disponibles: Math.max(0, STOCK_LIMITS.platinum - platinumSold),
     },
     diamond: {
-      total: BOX_LIMITS.diamond,
+      total: STOCK_LIMITS.diamond,
       vendidos: diamondSold,
-      disponibles: Math.max(0, BOX_LIMITS.diamond - diamondSold),
+      disponibles: Math.max(0, STOCK_LIMITS.diamond - diamondSold),
+    },
+    ventanas: {
+      preventa_1: getPresaleStatus('preventa_1', now),
+      preventa_2: getPresaleStatus('preventa_2', now),
     },
   }
 }
 
-export function checkBoxStock(
+export function checkPackageAvailability(
   tipo: PackageId,
-  existingEntradas: Record<string, EntradaRecord> | null
+  cantidad: number,
+  existingEntradas: Record<string, EntradaRecord> | null,
+  now: number = Date.now()
 ): string | null {
-  if (tipo !== 'platinum' && tipo !== 'diamond') return null
-  const availability = getBoxAvailability(existingEntradas)
-  if (availability[tipo].disponibles <= 0) {
-    return `Lo sentimos, los ${PACKAGES_CATALOG[tipo].name} ya están agotados.`
+  if (tipo === 'preventa_1' || tipo === 'preventa_2') {
+    const status = getPresaleStatus(tipo, now)
+    const win = PRESALE_WINDOWS[tipo]
+    if (status === 'upcoming') {
+      return `${PACKAGES_CATALOG[tipo].name} todavía no está habilitada (disponible del ${win.label}).`
+    }
+    if (status === 'expired') {
+      return `${PACKAGES_CATALOG[tipo].name} ya finalizó (estuvo vigente del ${win.label}).`
+    }
+    return null
   }
+
+  const availability = getTicketAvailability(existingEntradas, now)
+
+  if (tipo === 'early_bird') {
+    const remaining = availability.early_bird.disponibles
+    if (remaining <= 0) {
+      return 'Lo sentimos, las entradas Early Bird ya están agotadas.'
+    }
+    if (cantidad > remaining) {
+      return `Solo quedan ${remaining} entrada(s) Early Bird disponibles.`
+    }
+    return null
+  }
+
+  if (tipo === 'platinum' || tipo === 'diamond') {
+    if (availability[tipo].disponibles <= 0) {
+      return `Lo sentimos, los ${PACKAGES_CATALOG[tipo].name} ya están agotados.`
+    }
+  }
+
   return null
 }
 
@@ -137,7 +232,7 @@ export function validateAsistentesFormat(
   const pkg = PACKAGES_CATALOG[tipo]
   if (!pkg) return 'Tipo de entrada no válido.'
 
-  const expectedCount = tipo === 'general' ? cantidad : pkg.people
+  const expectedCount = pkg.individual ? cantidad : pkg.people
   if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > pkg.maxQty) {
     return `Cantidad no válida para ${pkg.name}.`
   }
@@ -346,7 +441,6 @@ export function findMatchingYapePago(
 
   return null
 }
-
 
 export function normalizePromoCode(value: string): string {
   return value

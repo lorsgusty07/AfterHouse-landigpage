@@ -5,7 +5,7 @@ import {
   type EntradaRecord,
   type PackageId,
   type PromotorRecord,
-  checkBoxStock,
+  checkPackageAvailability,
   findExistingDuplicates,
   findInternalDuplicates,
   findPromotorByCode,
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     }
 
     const existing = await rtdbGet<Record<string, EntradaRecord>>('entrada')
-    const stockError = checkBoxStock(tipo, existing)
+    const stockError = checkPackageAvailability(tipo, cantidad, existing)
     if (stockError) {
       return NextResponse.json({ ok: false, error: stockError }, { status: 409 })
     }

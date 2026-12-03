@@ -22,16 +22,24 @@ import {
   Users,
   XCircle,
 } from 'lucide-react'
-import type { EntradaRecord, PromotorRecord } from '@/lib/entradas'
+import { type EntradaRecord, type PromotorRecord, isIndividualPackage } from '@/lib/entradas'
 import './dashboard.css'
 
+type PorTipo = {
+  early_bird: number
+  preventa_1: number
+  preventa_2: number
+  general: number
+  platinum: number
+  diamond: number
+}
 type EntradaItem = EntradaRecord & { id: string }
 type PromotorStats = {
   compras: number
   entradas: number
   asistentes: number
   totalVendido: number
-  porTipo: { general: number; platinum: number; diamond: number }
+  porTipo: PorTipo
 }
 type PromotorItem = PromotorRecord & { id: string; stats: PromotorStats }
 
@@ -42,7 +50,7 @@ type Stats = {
   totalAsistentes: number
   entradasEscaneadas: number
   asistentesEscaneados: number
-  porTipo: { general: number; platinum: number; diamond: number }
+  porTipo: PorTipo
 }
 
 type ScanResult = {
@@ -494,7 +502,7 @@ export default function DashboardPage() {
                 </div>
                 <strong>{stats?.totalEntradas ?? 0}</strong>
                 <small>
-                  Gen: {stats?.porTipo.general ?? 0} · Plat: {stats?.porTipo.platinum ?? 0} · Diam: {stats?.porTipo.diamond ?? 0}
+                  EB: {stats?.porTipo.early_bird ?? 0} · P1: {stats?.porTipo.preventa_1 ?? 0} · P2: {stats?.porTipo.preventa_2 ?? 0} · Gen: {stats?.porTipo.general ?? 0} · Plat: {stats?.porTipo.platinum ?? 0} · Diam: {stats?.porTipo.diamond ?? 0}
                 </small>
               </article>
 
@@ -565,7 +573,7 @@ export default function DashboardPage() {
                           )}
                         </div>
                         <h3>
-                          {item.tipoNombre} {item.tipo === 'general' && item.cantidad > 1 ? `×${item.cantidad}` : ''}
+                          {item.tipoNombre} {isIndividualPackage(item.tipo) && item.cantidad > 1 ? `×${item.cantidad}` : ''}
                         </h3>
                         <code>{item.codigoQr || item.id}</code>
                       </div>
@@ -675,7 +683,7 @@ export default function DashboardPage() {
                         <span>Entradas</span>
                         <strong>{promo.stats.entradas}</strong>
                         <small>
-                          Gen: {promo.stats.porTipo.general} · Plat: {promo.stats.porTipo.platinum} · Diam: {promo.stats.porTipo.diamond}
+                          Ind: {(promo.stats.porTipo.early_bird ?? 0) + (promo.stats.porTipo.preventa_1 ?? 0) + (promo.stats.porTipo.preventa_2 ?? 0) + (promo.stats.porTipo.general ?? 0)} · Plat: {promo.stats.porTipo.platinum} · Diam: {promo.stats.porTipo.diamond}
                         </small>
                       </div>
                       <div className="promo-metric">
@@ -807,7 +815,7 @@ export default function DashboardPage() {
                   type="text"
                   value={manualCode}
                   onChange={e => setManualCode(e.target.value)}
-                  placeholder="O ingresa el código QR manualmente (ej. TLMF-...)"
+                  placeholder="O ingresa el código QR manualmente (ej. BEP-...)"
                 />
                 <button type="submit" className="button button-outline" disabled={scanningApi || !manualCode.trim()}>
                   Validar código

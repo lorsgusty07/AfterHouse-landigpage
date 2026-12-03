@@ -8,11 +8,12 @@ import {
   type PackageId,
   type PagoYapeRecord,
   type PromotorRecord,
-  checkBoxStock,
+  checkPackageAvailability,
   findExistingDuplicates,
   findInternalDuplicates,
   findMatchingYapePago,
   findPromotorByCode,
+  isIndividualPackage,
   normalizePromoCode,
   validateAsistentesFormat,
 } from '@/lib/entradas'
@@ -73,9 +74,9 @@ export async function POST(request: Request) {
       promotorNombre = found.promotor.nombre
     }
 
-    // Revalidar stock de boxes y duplicados en Firebase antes de consumir el pago
+    // Revalidar stock, fechas de preventa y duplicados en Firebase antes de consumir el pago
     const existingEntradas = await rtdbGet<Record<string, EntradaRecord>>('entrada')
-    const stockError = checkBoxStock(tipo, existingEntradas)
+    const stockError = checkPackageAvailability(tipo, cantidad, existingEntradas)
     if (stockError) {
       return NextResponse.json({ ok: false, error: stockError }, { status: 409 })
     }
@@ -86,7 +87,8 @@ export async function POST(request: Request) {
     }
 
     const pkg = PACKAGES_CATALOG[tipo]
-    const precioTotal = pkg.price * (tipo === 'general' ? cantidad : 1)
+    const isIndividual = isIndividualPackage(tipo)
+    const precioTotal = pkg.price * (isIndividual ? cantidad : 1)
 
     const pagos = await rtdbGet<Record<string, PagoYapeRecord>>('pagos_yape')
     const match = findMatchingYapePago(pagos, {
@@ -133,7 +135,7 @@ export async function POST(request: Request) {
       escaneadoEn: null,
       tipo,
       tipoNombre: pkg.name,
-      cantidad: tipo === 'general' ? cantidad : 1,
+      cantidad: isIndividual ? cantidad : 1,
       precioTotal,
       metodoPago,
       pagoId: match.pagoId,
@@ -149,7 +151,7 @@ export async function POST(request: Request) {
     }
 
     const { name: entradaId } = await rtdbPost('entrada', draftEntrada)
-    const codigoQr = `TLMF-${entradaId}`
+    const codigoQr = `BEP-${entradaId}`
     await rtdbPatch(`entrada/${entradaId}`, { codigoQr })
 
     return NextResponse.json({

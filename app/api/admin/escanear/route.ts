@@ -15,8 +15,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, status: 'not_found', message: 'Código vacío.' }, { status: 400 })
     }
 
-    // Extraer ID si viene como "TLMF-<id>" o directamente "<id>"
-    const candidateId = rawCode.startsWith('TLMF-') ? rawCode.slice(5).trim() : rawCode
+    // Extraer ID si viene como "BEP-<id>", "TLMF-<id>" o directamente "<id>"
+    const candidateId = rawCode.replace(/^(?:BEP|TLMF)-/, '').trim()
 
     let entradaId: string | null = null
     let entrada: EntradaRecord | null = null

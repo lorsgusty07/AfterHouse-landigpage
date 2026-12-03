@@ -21,6 +21,15 @@ export async function GET() {
       rtdbGet<Record<string, EntradaRecord>>('entrada'),
     ])
 
+    const emptyPorTipo = () => ({
+      early_bird: 0,
+      preventa_1: 0,
+      preventa_2: 0,
+      general: 0,
+      platinum: 0,
+      diamond: 0,
+    })
+
     const statsByCode = new Map<
       string,
       {
@@ -28,7 +37,7 @@ export async function GET() {
         entradas: number
         asistentes: number
         totalVendido: number
-        porTipo: { general: number; platinum: number; diamond: number }
+        porTipo: ReturnType<typeof emptyPorTipo>
       }
     >()
 
@@ -43,14 +52,18 @@ export async function GET() {
           entradas: 0,
           asistentes: 0,
           totalVendido: 0,
-          porTipo: { general: 0, platinum: 0, diamond: 0 },
+          porTipo: emptyPorTipo(),
         }
 
+        const qty = Number(item.cantidad || 1)
         current.compras += 1
-        current.entradas += Number(item.cantidad || 1)
+        current.entradas += qty
         current.asistentes += Array.isArray(item.asistentes) ? item.asistentes.length : 0
         current.totalVendido += Number(item.precioTotal || 0)
-        if (item.tipo === 'general') current.porTipo.general += Number(item.cantidad || 1)
+        if (item.tipo === 'early_bird') current.porTipo.early_bird += qty
+        else if (item.tipo === 'preventa_1') current.porTipo.preventa_1 += qty
+        else if (item.tipo === 'preventa_2') current.porTipo.preventa_2 += qty
+        else if (item.tipo === 'general') current.porTipo.general += qty
         else if (item.tipo === 'platinum') current.porTipo.platinum += 1
         else if (item.tipo === 'diamond') current.porTipo.diamond += 1
 
@@ -67,7 +80,7 @@ export async function GET() {
               entradas: 0,
               asistentes: 0,
               totalVendido: 0,
-              porTipo: { general: 0, platinum: 0, diamond: 0 },
+              porTipo: emptyPorTipo(),
             }
             return { id, ...data, stats }
           })

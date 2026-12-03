@@ -9,6 +9,8 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   Copy,
   Crown,
@@ -27,9 +29,12 @@ import {
 } from 'lucide-react'
 import {
   type AsistenteInput,
-  type BoxAvailability,
+  PRESALE_WINDOWS,
   type PackageId,
+  type TicketAvailability,
   findInternalDuplicates,
+  getPresaleStatus,
+  isIndividualPackage,
 } from '@/lib/entradas'
 import { downloadTicketPdf } from '@/lib/ticket-pdf'
 
@@ -43,21 +48,91 @@ type Package = {
   description: string
   perks: string[]
   featured?: boolean
+  dateRange?: string
 }
 type Attendee = { firstName: string; lastName: string; dni: string; phone: string; email: string }
 type ModalStep = 'attendees' | 'payment' | 'confirmed'
 
-const GENERAL_MAX = 10
+const INDIVIDUAL_MAX = 10
 const PAYMENT_PHONE = '915 989 987'
 const PAYMENT_PHONE_RAW = '915989987'
 
-const packages: Package[] = [
-  { id: 'general', name: 'Entrada General', title: ['Entrada', 'General'], kind: 'Individual', price: 20, people: 1, description: 'Preventa · Elige cuántas entradas quieres.', perks: ['Acceso al evento', 'DJ en vivo toda la noche', 'Una noche para recordar'] },
-  { id: 'platinum', name: 'Box Platinum', title: ['Box', 'Platinum'], kind: 'Experiencia', price: 300, people: 5, description: 'Un espacio para vivir la noche juntos.', perks: ['5 entradas', '1 botella de 750 ml a elegir', 'Jägermeister / Bacardi / Smirnoff'], featured: true },
-  { id: 'diamond', name: 'Box Diamond', title: ['Box', 'Diamond'], kind: 'Experiencia', price: 600, people: 10, description: 'La experiencia definitiva. Sin límites.', perks: ['10 entradas', '1 botella premium a elegir', 'JW Double Black / Chivas Regal Extra / Flor de Caña Centenario'] },
+const individualPackages: Package[] = [
+  {
+    id: 'early_bird',
+    name: 'Early Bird',
+    title: ['Early', 'Bird'],
+    kind: 'Cupo limitado',
+    price: 5,
+    people: 1,
+    description: 'Precio especial de lanzamiento · Solo 30 entradas.',
+    perks: ['Acceso al evento', 'DJ en vivo toda la noche', 'Stock limitado a 30 personas'],
+  },
+  {
+    id: 'preventa_1',
+    name: 'Preventa 1',
+    title: ['Preventa', '01'],
+    kind: 'Del 3 al 6 Dic',
+    price: 10,
+    people: 1,
+    dateRange: '3 al 6 de diciembre',
+    description: 'Primera etapa de preventa navideña.',
+    perks: ['Acceso al evento', 'Válida del 3 al 6 de dic.', 'DJ en vivo y barra abierta'],
+  },
+  {
+    id: 'preventa_2',
+    name: 'Preventa 2',
+    title: ['Preventa', '02'],
+    kind: 'Del 7 al 11 Dic',
+    price: 15,
+    people: 1,
+    dateRange: '7 al 11 de diciembre',
+    description: 'Última oportunidad antes de puerta.',
+    perks: ['Acceso al evento', 'Válida del 7 al 11 de dic.', 'DJ en vivo y barra abierta'],
+  },
+  {
+    id: 'general',
+    name: 'Entrada General',
+    title: ['Entrada', 'General'],
+    kind: 'Individual',
+    price: 20,
+    people: 1,
+    description: 'Acceso individual disponible en todo momento.',
+    perks: ['Acceso al evento', 'DJ en vivo toda la noche', 'Una noche navideña inolvidable'],
+  },
 ]
 
-const packageIcons: Record<PackageId, typeof Ticket> = { general: Ticket, platinum: Crown, diamond: Gem }
+const boxPackages: Package[] = [
+  {
+    id: 'platinum',
+    name: 'Box Platinum',
+    title: ['Box', 'Platinum'],
+    kind: 'Experiencia VIP',
+    price: 300,
+    people: 5,
+    description: 'Un espacio privado para vivir la noche juntos.',
+    perks: ['5 entradas incluidas', '1 botella de 750 ml a elegir', 'Jägermeister / Bacardi / Smirnoff'],
+  },
+  {
+    id: 'diamond',
+    name: 'Box Diamond',
+    title: ['Box', 'Diamond'],
+    kind: 'Experiencia VIP',
+    price: 600,
+    people: 10,
+    description: 'La experiencia definitiva. Sin límites.',
+    perks: ['10 entradas incluidas', '1 botella premium a elegir', 'JW Double Black / Chivas Regal Extra / Flor de Caña Centenario'],
+  },
+]
+
+const packageIcons: Record<PackageId, typeof Ticket> = {
+  early_bird: Ticket,
+  preventa_1: Ticket,
+  preventa_2: Ticket,
+  general: Ticket,
+  platinum: Crown,
+  diamond: Gem,
+}
 
 const drinks = [
   { name: 'Jägermeister', bottle: 'Botella 700 ml', mixer: 'Jugo Gloria', price: 170, image: '/jagger.png' },
@@ -65,7 +140,7 @@ const drinks = [
   { name: 'Ron Bacardi', bottle: 'Botella 700 ml', mixer: 'Coca-Cola', price: 160, image: '/bacardi.png' },
 ]
 
-const tickerItems = ['Boxeo en vivo', 'DJ toda la noche', 'Bar premium', 'Boxes VIP', 'Sábado 28 · Noviembre', 'Hacienda Nápoles', 'Corcho libre 9–10 PM']
+const tickerItems = ['The Bad Elf Party', 'Edición Navidad', 'Sábado 12 · Diciembre', 'DJ toda la noche', 'Bar premium', 'Boxes VIP', 'Hacienda Nápoles', 'Corcho libre 9–10 PM']
 
 const attendeeFields: { key: keyof Attendee; label: string; type: string; placeholder: string; hint: string; maxLength: number; inputMode?: 'numeric' | 'tel' | 'email'; autoComplete: string }[] = [
   { key: 'firstName', label: 'Nombres', type: 'text', placeholder: 'Nombres', hint: 'Ingresa los nombres', maxLength: 80, autoComplete: 'given-name' },
@@ -126,8 +201,19 @@ function AttendeeFields({ attendee, showErrors, onChange }: { attendee: Attendee
   )
 }
 
-function PurchaseModal({ selected, onClose, onConfirmed }: { selected: Package; onClose: () => void; onConfirmed: () => void }) {
-  const isGeneral = selected.id === 'general'
+function PurchaseModal({
+  selected,
+  maxQuantity,
+  onClose,
+  onConfirmed,
+}: {
+  selected: Package
+  maxQuantity: number
+  onClose: () => void
+  onConfirmed: () => void
+}) {
+  const isIndividual = isIndividualPackage(selected.id)
+  const effectiveMax = Math.max(1, Math.min(INDIVIDUAL_MAX, maxQuantity))
   const [step, setStep] = useState<ModalStep>('attendees')
   const [quantity, setQuantity] = useState(1)
   const [attendees, setAttendees] = useState<Attendee[]>(() => Array.from({ length: selected.people }, emptyAttendee))
@@ -170,11 +256,11 @@ function PurchaseModal({ selected, onClose, onConfirmed }: { selected: Package; 
 
   const multi = attendees.length > 1
   const completeCount = attendees.filter(isComplete).length
-  const total = selected.price * (isGeneral ? quantity : 1)
-  const summary = isGeneral ? `${quantity}x Entrada General` : `${selected.name} · ${selected.people} personas`
+  const total = selected.price * (isIndividual ? quantity : 1)
+  const summary = isIndividual ? `${quantity}x ${selected.name}` : `${selected.name} · ${selected.people} personas`
 
   const changeQuantity = (next: number) => {
-    const value = Math.min(GENERAL_MAX, Math.max(1, next))
+    const value = Math.min(effectiveMax, Math.max(1, next))
     setQuantity(value)
     setAttendees(current => value > current.length ? [...current, ...Array.from({ length: value - current.length }, emptyAttendee)] : current.slice(0, value))
     setRevealed(current => current.filter(index => index < value))
@@ -219,7 +305,7 @@ function PurchaseModal({ selected, onClose, onConfirmed }: { selected: Package; 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tipo: selected.id,
-          cantidad: isGeneral ? quantity : 1,
+          cantidad: isIndividual ? quantity : 1,
           codigoPromotor: codigoPromotor.trim() || undefined,
           asistentes: apiAsistentes,
         }),
@@ -285,7 +371,7 @@ function PurchaseModal({ selected, onClose, onConfirmed }: { selected: Package; 
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             tipo: selected.id,
-            cantidad: isGeneral ? quantity : 1,
+            cantidad: isIndividual ? quantity : 1,
             metodoPago: 'yape',
             nombreTitular: titular,
             codigoSeguridad: cleanCode || null,
@@ -301,7 +387,6 @@ function PurchaseModal({ selected, onClose, onConfirmed }: { selected: Package; 
           onConfirmed()
           return
         }
-        // Si es error definitivo (duplicado, validación, servidor), detener polling
         if (!data.pending) {
           setError(data.error || 'No se pudo completar la verificación.')
           setVerifying(false)
@@ -345,7 +430,7 @@ function PurchaseModal({ selected, onClose, onConfirmed }: { selected: Package; 
         qrDataUrl,
         tipo: selected.id,
         tipoNombre: selected.name,
-        cantidadEntradas: isGeneral ? quantity : 1,
+        cantidadEntradas: isIndividual ? quantity : 1,
         totalPersonas: attendees.length,
         precioTotal: total,
         nombreTitular: nombreTitular.trim() || `${attendees[0].firstName.trim()} ${attendees[0].lastName.trim()}`,
@@ -475,6 +560,7 @@ function PurchaseModal({ selected, onClose, onConfirmed }: { selected: Package; 
                     </button>
                   </div>
                 )}
+
                 {notFoundNotice && !verifying && (
                   <div className="verify-not-found" role="alert">
                     <AlertCircle size={18} />
@@ -517,19 +603,19 @@ function PurchaseModal({ selected, onClose, onConfirmed }: { selected: Package; 
             <Eyebrow>Paso 1 de 2 · Reserva tu lugar</Eyebrow>
             <h2 id="purchase-title">{selected.name}</h2>
             <p className="modal-intro">
-              {isGeneral ? 'Elige cuántas entradas quieres y completa los datos únicos de cada asistente.' : `Completa los datos únicos de los ${selected.people} asistentes.`}
+              {isIndividual ? 'Elige cuántas entradas quieres y completa los datos únicos de cada asistente.' : `Completa los datos únicos de los ${selected.people} asistentes.`}
             </p>
             <form onSubmit={handleAttendeesSubmit} noValidate>
-              {isGeneral && (
+              {isIndividual && (
                 <div className="qty-picker">
                   <div>
                     <strong>Cantidad de entradas</strong>
-                    <small>S/. {selected.price} c/u · máximo {GENERAL_MAX}</small>
+                    <small>S/. {selected.price} c/u · máximo {effectiveMax}</small>
                   </div>
                   <div className="qty-control">
                     <button type="button" onClick={() => changeQuantity(quantity - 1)} disabled={quantity <= 1} aria-label="Quitar una entrada"><Minus size={16} /></button>
                     <output aria-live="polite">{quantity}</output>
-                    <button type="button" onClick={() => changeQuantity(quantity + 1)} disabled={quantity >= GENERAL_MAX} aria-label="Agregar una entrada"><Plus size={16} /></button>
+                    <button type="button" onClick={() => changeQuantity(quantity + 1)} disabled={quantity >= effectiveMax} aria-label="Agregar una entrada"><Plus size={16} /></button>
                   </div>
                 </div>
               )}
@@ -593,7 +679,7 @@ function PurchaseModal({ selected, onClose, onConfirmed }: { selected: Package; 
               {error && <p className="form-error" role="alert">{error}</p>}
               <div className="modal-footer">
                 <div>
-                  <span>Total{isGeneral && quantity > 1 ? ` · ${quantity} × S/. ${selected.price}` : ''}</span>
+                  <span>Total{isIndividual && quantity > 1 ? ` · ${quantity} × S/. ${selected.price}` : ''}</span>
                   <strong>S/. {total}</strong>
                 </div>
                 <button className="button button-primary" type="submit" disabled={validating}>
@@ -616,20 +702,303 @@ function TickerTrack() {
   )
 }
 
+function TicketSwipeDeck({
+  items,
+  renderCard,
+}: {
+  items: Package[]
+  renderCard: (item: Package, displayIndex: number) => React.ReactNode
+}) {
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [dragX, setDragX] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const [flyingNext, setFlyingNext] = useState(false)
+  const [returningFromButton, setReturningFromButton] = useState(false)
+  const [incomingSnap, setIncomingSnap] = useState<'land' | 'retreat' | null>(null)
+
+  const pointerRef = useRef<{
+    id: number | null
+    startX: number
+    startY: number
+    startTime: number
+    lock: 'none' | 'horizontal' | 'vertical'
+    captured: boolean
+  }>({ id: null, startX: 0, startY: 0, startTime: 0, lock: 'none', captured: false })
+  const timerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current)
+    }
+  }, [])
+
+  const total = items.length
+  const busy = flyingNext || returningFromButton || incomingSnap !== null
+
+  const goNext = useCallback(() => {
+    if (busy) return
+    setFlyingNext(true)
+    setDragging(false)
+    setDragX(0)
+    timerRef.current = window.setTimeout(() => {
+      setActiveIndex(current => (current + 1) % total)
+      setFlyingNext(false)
+    }, 240)
+  }, [busy, total])
+
+  const goPrevFromButton = useCallback(() => {
+    if (busy) return
+    setDragging(false)
+    setDragX(0)
+    setActiveIndex(current => (current - 1 + total) % total)
+    setReturningFromButton(true)
+    timerRef.current = window.setTimeout(() => {
+      setReturningFromButton(false)
+    }, 340)
+  }, [busy, total])
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (busy) return
+    if ((e.target as HTMLElement).closest('button')) return
+    pointerRef.current = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime: Date.now(),
+      lock: 'none',
+      captured: false,
+    }
+  }
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = pointerRef.current
+    if (state.id !== e.pointerId || busy) return
+
+    const dx = e.clientX - state.startX
+    const dy = e.clientY - state.startY
+
+    if (state.lock === 'none') {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+      if (Math.abs(dx) > Math.abs(dy)) {
+        state.lock = 'horizontal'
+        if (!state.captured) {
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            state.captured = true
+          } catch {
+            // ignore
+          }
+        }
+        setDragging(true)
+      } else {
+        state.lock = 'vertical'
+        return
+      }
+    }
+
+    if (state.lock === 'horizontal') {
+      setDragX(dx)
+    }
+  }
+
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const state = pointerRef.current
+    if (state.id !== e.pointerId) return
+    if (state.captured) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      } catch {
+        // ignore
+      }
+    }
+    const dx = e.clientX - state.startX
+    const elapsed = Math.max(1, Date.now() - state.startTime)
+    const velocity = Math.abs(dx) / elapsed
+    const wasHorizontal = state.lock === 'horizontal'
+
+    pointerRef.current = { id: null, startX: 0, startY: 0, startTime: 0, lock: 'none', captured: false }
+
+    if (!wasHorizontal) {
+      setDragging(false)
+      setDragX(0)
+      return
+    }
+
+    const passedThreshold = Math.abs(dx) > 68 || (Math.abs(dx) > 32 && velocity > 0.45)
+
+    if (dx < 0) {
+      if (passedThreshold) {
+        goNext()
+      } else {
+        setDragging(false)
+        setDragX(0)
+      }
+    } else if (dx > 0) {
+      setDragging(false)
+      if (passedThreshold) {
+        setIncomingSnap('land')
+        timerRef.current = window.setTimeout(() => {
+          setActiveIndex(current => (current - 1 + total) % total)
+          setIncomingSnap(null)
+          setDragX(0)
+        }, 260)
+      } else {
+        setIncomingSnap('retreat')
+        timerRef.current = window.setTimeout(() => {
+          setIncomingSnap(null)
+          setDragX(0)
+        }, 230)
+      }
+    } else {
+      setDragging(false)
+      setDragX(0)
+    }
+  }
+
+  const visibleOffsets = [2, 1, 0]
+  const prevIndex = (activeIndex - 1 + total) % total
+  const prevItem = items[prevIndex]
+  const showIncomingPrev = (dragging && dragX > 0) || incomingSnap !== null
+  const rightProgress = Math.min(1, Math.max(0, dragX / 240))
+
+  let incomingStyle: React.CSSProperties | undefined
+  if (incomingSnap === 'land') {
+    incomingStyle = { transform: 'translate3d(0, 0, 0) rotate(0deg)', opacity: 1 }
+  } else if (incomingSnap === 'retreat') {
+    incomingStyle = { transform: 'translate3d(-115%, 16px, 0) rotate(-15deg)', opacity: 0 }
+  } else if (dragging && dragX > 0) {
+    incomingStyle = {
+      transform: `translate3d(calc(-102% + ${dragX}px), ${16 * (1 - rightProgress)}px, 0) rotate(${-14 * (1 - rightProgress)}deg)`,
+      opacity: Math.min(1, 0.35 + rightProgress * 0.75),
+      transition: 'none',
+    }
+  }
+
+  return (
+    <div className="swipe-deck">
+      <div className="swipe-pills" role="tablist" aria-label="Elegir tipo de entrada">
+        {items.map((item, idx) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={idx === activeIndex}
+            className={`swipe-pill ${idx === activeIndex ? 'is-active' : ''}`}
+            onClick={() => {
+              if (!busy) {
+                setActiveIndex(idx)
+                setDragX(0)
+              }
+            }}
+          >
+            {item.name === 'Entrada General' ? 'General' : item.name}
+          </button>
+        ))}
+      </div>
+
+      <div className="swipe-stage">
+        {visibleOffsets.map(offset => {
+          const itemIndex = (activeIndex + offset) % total
+          const item = items[itemIndex]
+          const isTop = offset === 0
+
+          let style: React.CSSProperties | undefined
+          if (isTop) {
+            if (flyingNext) {
+              style = { transform: 'translate3d(-125%, 14px, 0) rotate(-16deg)', opacity: 0 }
+            } else if (dragging && dragX < 0) {
+              const rot = Math.max(-14, dragX * 0.045)
+              style = {
+                transform: `translate3d(${dragX}px, ${Math.abs(dragX) * 0.04}px, 0) rotate(${rot}deg)`,
+                transition: 'none',
+              }
+            } else if (dragging && dragX > 0) {
+              style = {
+                transform: `translate3d(0, ${14 * rightProgress}px, 0) scale(${1 - 0.05 * rightProgress})`,
+                opacity: 1 - 0.28 * rightProgress,
+                transition: 'none',
+              }
+            } else if (incomingSnap === 'land') {
+              style = {
+                transform: 'translate3d(0, 14px, 0) scale(.95)',
+                opacity: 0.72,
+              }
+            }
+          }
+
+          return (
+            <div
+              key={`${item.id}-${offset}`}
+              className={`swipe-card swipe-depth-${offset} ${isTop && dragging && dragX < 0 ? 'is-dragging' : ''} ${isTop && returningFromButton ? 'is-returning' : ''}`}
+              style={style}
+              aria-hidden={!isTop}
+              onPointerDown={isTop ? onPointerDown : undefined}
+              onPointerMove={isTop ? onPointerMove : undefined}
+              onPointerUp={isTop ? finishDrag : undefined}
+              onPointerCancel={isTop ? finishDrag : undefined}
+            >
+              {renderCard(item, itemIndex + 1)}
+            </div>
+          )
+        })}
+
+        {showIncomingPrev && (
+          <div
+            className={`swipe-card swipe-incoming ${dragging ? 'is-dragging' : ''}`}
+            style={incomingStyle}
+            aria-hidden="true"
+          >
+            {renderCard(prevItem, prevIndex + 1)}
+          </div>
+        )}
+      </div>
+
+      <div className="swipe-controls">
+        <button
+          type="button"
+          className="swipe-nav-btn"
+          onClick={goPrevFromButton}
+          aria-label="Entrada anterior"
+        >
+          <ChevronLeft size={18} />
+        </button>
+
+        <div className="swipe-status">
+          <div className="swipe-dots" aria-hidden="true">
+            {items.map((item, idx) => (
+              <span key={item.id} className={idx === activeIndex ? 'is-active' : ''} />
+            ))}
+          </div>
+          <small>Desliza la tarjeta · {activeIndex + 1} de {total}</small>
+        </div>
+
+        <button
+          type="button"
+          className="swipe-nav-btn"
+          onClick={goNext}
+          aria-label="Siguiente entrada"
+        >
+          <ChevronRight size={18} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function EventLanding() {
   const [selected, setSelected] = useState<Package | null>(null)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
-  const [boxAvailability, setBoxAvailability] = useState<BoxAvailability | null>(null)
+  const [availability, setAvailability] = useState<TicketAvailability | null>(null)
   const closePurchase = useCallback(() => setSelected(null), [])
   const closeNav = () => setMobileNavOpen(false)
 
   const refreshAvailability = useCallback(() => {
     fetch('/api/entradas/disponibilidad', { cache: 'no-store' })
       .then(res => res.json())
-      .then((data: { ok?: boolean; disponibilidad?: BoxAvailability }) => {
+      .then((data: { ok?: boolean; disponibilidad?: TicketAvailability }) => {
         if (data.ok && data.disponibilidad) {
-          setBoxAvailability(data.disponibilidad)
+          setAvailability(data.disponibilidad)
         }
       })
       .catch(() => {})
@@ -646,6 +1015,122 @@ export default function EventLanding() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  const renderTicketCard = (item: Package, displayIndex: number) => {
+    const Icon = packageIcons[item.id]
+    const isIndividual = isIndividualPackage(item.id)
+
+    // Stock para Early Bird, Box Platinum y Box Diamond
+    const stock =
+      item.id === 'early_bird' || item.id === 'platinum' || item.id === 'diamond'
+        ? availability?.[item.id] ?? null
+        : null
+
+    // Ventana de fechas para Preventa 1 y Preventa 2
+    const presaleStatus =
+      item.id === 'preventa_1' || item.id === 'preventa_2'
+        ? availability?.ventanas?.[item.id] ?? getPresaleStatus(item.id)
+        : null
+
+    const isSoldOut = stock !== null && stock.disponibles <= 0
+    const isUpcoming = presaleStatus === 'upcoming'
+    const isExpired = presaleStatus === 'expired'
+    const isDisabled = isSoldOut || isUpcoming || isExpired
+
+    const isLowStock =
+      stock !== null &&
+      !isSoldOut &&
+      (item.id === 'early_bird' ? stock.disponibles <= 5 : stock.disponibles === 1)
+
+    let badgeText: string | null = null
+    let badgeTone = ''
+    if (stock) {
+      if (isSoldOut) {
+        badgeText = 'Agotado'
+        badgeTone = 'is-empty'
+      } else if (isLowStock) {
+        badgeText = item.id === 'early_bird' ? `Quedan ${stock.disponibles}/${stock.total}` : `¡Último! (1/${stock.total})`
+        badgeTone = 'is-low'
+      } else {
+        badgeText = `${stock.disponibles}/${stock.total} disp.`
+      }
+    } else if (presaleStatus && (item.id === 'preventa_1' || item.id === 'preventa_2')) {
+      const win = PRESALE_WINDOWS[item.id]
+      if (isUpcoming) {
+        badgeText = `Desde ${win.startLabel}`
+        badgeTone = 'is-upcoming'
+      } else if (isExpired) {
+        badgeText = 'Ya pasó'
+        badgeTone = 'is-empty'
+      } else {
+        badgeText = 'Habilitada'
+      }
+    }
+
+    let buttonLabel: React.ReactNode
+    if (isSoldOut) {
+      buttonLabel = isIndividual ? 'Agotado' : 'Box agotado'
+    } else if (isUpcoming) {
+      buttonLabel = 'Todavía no habilitada'
+    } else if (isExpired) {
+      buttonLabel = 'Ya finalizó'
+    } else if (isIndividual) {
+      buttonLabel = <>Comprar {item.name === 'Entrada General' ? 'entradas' : item.name} <ArrowRight size={16} /></>
+    } else {
+      buttonLabel = <>Reservar {item.name} <ArrowRight size={16} /></>
+    }
+
+    const cardStateClass = isSoldOut || isExpired ? 'is-sold-out' : isUpcoming ? 'is-upcoming-card' : ''
+    const buttonVariant = isSoldOut || isExpired
+      ? 'button-soldout'
+      : isUpcoming
+        ? 'button-upcoming'
+        : 'button-outline'
+
+    return (
+      <article className={`ticket tier-${item.id} ${cardStateClass}`} key={item.id}>
+        {isSoldOut && <span className="ticket-stamp ticket-stamp-soldout">Agotado</span>}
+        {isExpired && <span className="ticket-stamp ticket-stamp-soldout">Finalizada</span>}
+        {isUpcoming && <span className="ticket-stamp ticket-stamp-upcoming">Próximamente</span>}
+        <div className="ticket-main">
+          <div className="ticket-head">
+            <span>N° {pad(displayIndex)} · {item.kind}</span>
+            {badgeText ? (
+              <span className={`stock-badge ${badgeTone}`}>{badgeText}</span>
+            ) : (
+              <Icon />
+            )}
+          </div>
+          <h3 className="ticket-name">{item.title[0]}<em>{item.title[1]}</em></h3>
+          <p className="ticket-tagline">{item.description}</p>
+          <ul className="ticket-perks">
+            {item.perks.map(perk => <li key={perk}><Check />{perk}</li>)}
+          </ul>
+        </div>
+        <div className="ticket-tear" aria-hidden="true" />
+        <div className="ticket-stub">
+          <div className="ticket-price"><small>S/.</small>{item.price}</div>
+          <div className="ticket-admit">
+            {isIndividual ? 'Por persona' : 'Admite'}
+            <strong>{isIndividual ? `x${item.id === 'early_bird' && stock ? Math.min(INDIVIDUAL_MAX, stock.disponibles) : INDIVIDUAL_MAX} máx.` : `${item.people} pers.`}</strong>
+          </div>
+          <div className="barcode" aria-hidden="true" />
+          <button
+            className={`button ${buttonVariant}`}
+            disabled={isDisabled}
+            onClick={() => { if (!isDisabled) setSelected(item) }}
+          >
+            {buttonLabel}
+          </button>
+        </div>
+      </article>
+    )
+  }
+
+  const modalMaxQty =
+    selected?.id === 'early_bird'
+      ? Math.min(INDIVIDUAL_MAX, availability?.early_bird.disponibles ?? INDIVIDUAL_MAX)
+      : INDIVIDUAL_MAX
+
   return (
     <main>
       <header className={`site-header ${scrolled ? 'is-scrolled' : ''}`}>
@@ -659,7 +1144,7 @@ export default function EventLanding() {
         <nav className={mobileNavOpen ? 'nav-links nav-open' : 'nav-links'} aria-label="Navegación principal">
           <a href="#entradas" onClick={closeNav}>Entradas</a>
           <a href="#bar" onClick={closeNav}>Bar</a>
-          <a href="#estelar" onClick={closeNav}>Evento estelar</a>
+          <a href="#estelar" onClick={closeNav}>Medianoche</a>
           <a className="nav-cta" href="#entradas" onClick={closeNav}>Conseguir entradas <ArrowRight size={14} /></a>
         </nav>
       </header>
@@ -667,20 +1152,23 @@ export default function EventLanding() {
       <section className="hero" id="inicio">
         <div className="hero-image" />
         <div className="hero-overlay" />
+        <div className="snow-layer snow-far" aria-hidden="true" />
+        <div className="snow-layer snow-near" aria-hidden="true" />
         <div className="hero-content">
+          <p className="hero-kicker"><span className="kicker-star" aria-hidden="true" />Edición Navidad · After Hours</p>
           <h1 className="hero-title">
-            <span className="t-outline">The Last</span>
-            <span className="t-neon">Mini Fight</span>
+            <span className="t-outline">The Bad</span>
+            <span className="t-neon">Elf</span>
             <span className="t-party">
               Party<span className="t-bang">!</span>
-              <span className="hero-sticker" aria-hidden="true"><small>Sáb</small>28 Nov</span>
+              <span className="hero-sticker" aria-hidden="true"><small>Sáb</small>12 Dic</span>
             </span>
           </h1>
           <p className="hero-subtitle">
-            Guantes arriba, vasos arriba. <strong>Boxeo, DJ en vivo y bar premium</strong> en una sola noche que nadie va a querer que termine.
+            Regalos fuera, copas arriba. <strong>DJ en vivo, bar premium y una noche de travesuras navideñas</strong> que nadie va a querer que termine.
           </p>
           <div className="event-meta">
-            <div><CalendarDays /><span><small>FECHA</small>Sábado 28 de noviembre</span></div>
+            <div><CalendarDays /><span><small>FECHA</small>Sábado 12 de diciembre</span></div>
             <div><Clock3 /><span><small>HORA</small>9:00 PM</span></div>
             <div><MapPin /><span><small>LUGAR</small>Hacienda Nápoles, Socabaya</span></div>
           </div>
@@ -689,7 +1177,7 @@ export default function EventLanding() {
             <a href="#bar" className="button button-ghost button-lg">Ver la barra</a>
           </div>
         </div>
-        <div className="hero-side-label">AREQUIPA · 2026</div>
+        <div className="hero-side-label">NAVIDAD · AREQUIPA · 2026</div>
       </section>
 
       <div className="ticker-wrap" aria-hidden="true">
@@ -700,69 +1188,41 @@ export default function EventLanding() {
       <section className="tickets-section" id="entradas">
         <div className="section-heading">
           <div>
-            <Eyebrow>Acceso limitado · Aforo exclusivo</Eyebrow>
+            <Eyebrow>Edición Navidad · Aforo exclusivo</Eyebrow>
             <h2>ASEGURA TU <span>LUGAR.</span></h2>
           </div>
-          <p>Elige cómo quieres vivir<br className="desktop-break" /> la noche más esperada.</p>
+          <p>Elige tu etapa de entrada o reserva tu box<br className="desktop-break" /> para la noche navideña más esperada.</p>
         </div>
-        <div className="ticket-grid">
-          {packages.map((item, index) => {
-            const Icon = packageIcons[item.id]
-            const stock =
-              item.id === 'platinum' || item.id === 'diamond'
-                ? boxAvailability?.[item.id] ?? null
-                : null
-            const isSoldOut = stock !== null && stock.disponibles <= 0
-            const isLowStock = stock !== null && stock.disponibles === 1
-            return (
-              <article className={`ticket tier-${item.id} ${isSoldOut ? 'is-sold-out' : ''}`} key={item.id}>
-                {item.featured && !isSoldOut && <span className="ticket-stamp">Más elegido</span>}
-                {isSoldOut && <span className="ticket-stamp ticket-stamp-soldout">Agotado</span>}
-                <div className="ticket-main">
-                  <div className="ticket-head">
-                    <span>N° {pad(index + 1)} · {item.kind}</span>
-                    {stock ? (
-                      <span className={`stock-badge ${isSoldOut ? 'is-empty' : isLowStock ? 'is-low' : ''}`}>
-                        {isSoldOut
-                          ? 'Agotado'
-                          : isLowStock
-                            ? `¡Último! (1/${stock.total})`
-                            : `${stock.disponibles}/${stock.total} disp.`}
-                      </span>
-                    ) : (
-                      <Icon />
-                    )}
-                  </div>
-                  <h3 className="ticket-name">{item.title[0]}<em>{item.title[1]}</em></h3>
-                  <p className="ticket-tagline">{item.description}</p>
-                  <ul className="ticket-perks">
-                    {item.perks.map(perk => <li key={perk}><Check />{perk}</li>)}
-                  </ul>
-                </div>
-                <div className="ticket-tear" aria-hidden="true" />
-                <div className="ticket-stub">
-                  <div className="ticket-price"><small>S/.</small>{item.price}</div>
-                  <div className="ticket-admit">
-                    {item.id === 'general' ? 'Por persona' : 'Admite'}
-                    <strong>{item.id === 'general' ? `x${GENERAL_MAX} máx.` : `${item.people} pers.`}</strong>
-                  </div>
-                  <div className="barcode" aria-hidden="true" />
-                  <button
-                    className={`button ${isSoldOut ? 'button-soldout' : item.featured ? 'button-light' : 'button-outline'}`}
-                    disabled={isSoldOut}
-                    onClick={() => { if (!isSoldOut) setSelected(item) }}
-                  >
-                    {isSoldOut
-                      ? 'Box agotado'
-                      : item.id === 'general'
-                        ? <>Comprar entradas <ArrowRight size={16} /></>
-                        : <>Reservar {item.name} <ArrowRight size={16} /></>}
-                  </button>
-                </div>
-              </article>
-            )
-          })}
+
+        <div className="tickets-desktop">
+          <div className="ticket-group">
+            <div className="ticket-group-head">
+              <span>Entradas individuales</span>
+              <small>Early Bird limitado · Preventas por fecha · General siempre abierta</small>
+            </div>
+            <div className="ticket-grid ticket-grid-individual">
+              {individualPackages.map((item, idx) => renderTicketCard(item, idx + 1))}
+            </div>
+          </div>
+
+          <div className="ticket-group ticket-group-boxes">
+            <div className="ticket-group-head">
+              <span>Boxes exclusivos</span>
+              <small>Cupo limitado · Incluyen entradas y botella</small>
+            </div>
+            <div className="ticket-grid ticket-grid-boxes">
+              {boxPackages.map((item, idx) => renderTicketCard(item, individualPackages.length + idx + 1))}
+            </div>
+          </div>
         </div>
+
+        <div className="tickets-mobile">
+          <TicketSwipeDeck
+            items={[...individualPackages, ...boxPackages]}
+            renderCard={renderTicketCard}
+          />
+        </div>
+
         <p className="tickets-fineprint">Pago verificado al instante vía Yape · Código QR único por compra.</p>
       </section>
 
@@ -804,8 +1264,8 @@ export default function EventLanding() {
         <div className="main-event-inner">
           <Eyebrow>El momento que estabas esperando</Eyebrow>
           <span className="midnight">00:00 <span>AM</span></span>
-          <h2>EL EVENTO<br /><span>ESTELAR.</span></h2>
-          <p>Prepárate para la pelea más esperada de la noche. Cuando el reloj marque la medianoche, el ring se encenderá para una batalla épica que no te puedes perder. Este es el momento que todos esperan.</p>
+          <h2>LA HORA<br /><span>DEL DUENDE.</span></h2>
+          <p>Cuando el reloj marque la medianoche, The Bad Elf Party sube de nivel. Luces encendidas, música sin freno, brindis navideño y sorpresas en pista para celebrar como se debe hasta el amanecer.</p>
           <a href="#entradas" className="text-link">Asegura tu lugar <ArrowRight size={17} /></a>
         </div>
         <div className="event-glow" />
@@ -818,8 +1278,8 @@ export default function EventLanding() {
             <span>AFTER<span className="brand-muted">HOURS</span></span>
           </div>
           <div className="footer-event">
-            <strong>THE LAST MINI FIGHT PARTY</strong>
-            <span>Organizado por After Hours</span>
+            <strong>THE BAD ELF PARTY</strong>
+            <span>Edición Navidad · Organizado por After Hours</span>
           </div>
           <a className="button button-primary" href="#entradas">¡Compra tus entradas ahora! <ArrowRight size={16} /></a>
         </div>
@@ -830,7 +1290,15 @@ export default function EventLanding() {
         </div>
       </footer>
 
-      {selected && <PurchaseModal key={selected.id} selected={selected} onClose={closePurchase} onConfirmed={refreshAvailability} />}
+      {selected && (
+        <PurchaseModal
+          key={selected.id}
+          selected={selected}
+          maxQuantity={modalMaxQty}
+          onClose={closePurchase}
+          onConfirmed={refreshAvailability}
+        />
+      )}
     </main>
   )
 }
