@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'The Bad Elf Party | After Hours',
+  title: 'Chocolatada Alcohólica | After Hours',
   description: 'Una noche inolvidable edición Navidad con DJ en vivo, música y bar premium en Hacienda Nápoles, Socabaya. Sábado 12 de diciembre.',
   icons: {
     icon: [

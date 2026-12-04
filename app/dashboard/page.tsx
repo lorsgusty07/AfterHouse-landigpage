@@ -575,6 +575,9 @@ export default function DashboardPage() {
                         <h3>
                           {item.tipoNombre} {isIndividualPackage(item.tipo) && item.cantidad > 1 ? `×${item.cantidad}` : ''}
                         </h3>
+                        {item.botellas && item.botellas.length > 0 && (
+                          <small className="dash-bottles-note">Botellas: {item.botellas.join(' + ')}</small>
+                        )}
                         <code>{item.codigoQr || item.id}</code>
                       </div>
                       <div className="dash-entry-meta">
@@ -815,7 +818,7 @@ export default function DashboardPage() {
                   type="text"
                   value={manualCode}
                   onChange={e => setManualCode(e.target.value)}
-                  placeholder="O ingresa el código QR manualmente (ej. BEP-...)"
+                  placeholder="O ingresa el código QR manualmente (ej. CA-...)"
                 />
                 <button type="submit" className="button button-outline" disabled={scanningApi || !manualCode.trim()}>
                   Validar código

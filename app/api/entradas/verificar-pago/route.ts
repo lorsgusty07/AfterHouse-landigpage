@@ -27,6 +27,7 @@ export async function POST(request: Request) {
       nombreTitular?: string
       codigoSeguridad?: string
       codigoPromotor?: string
+      botellas?: string[]
       asistentes?: AsistenteInput[]
     }
 
@@ -36,6 +37,10 @@ export async function POST(request: Request) {
     const nombreTitular = (body.nombreTitular || '').trim()
     const codigoSeguridad = (body.codigoSeguridad || '').replace(/\D/g, '').slice(0, 3) || null
     const rawPromo = (body.codigoPromotor || '').trim()
+    const botellas =
+      tipo === 'diamond' && Array.isArray(body.botellas)
+        ? body.botellas.map(b => String(b).trim()).filter(Boolean).slice(0, 2)
+        : undefined
     const asistentes = body.asistentes ?? []
 
     if (!tipo || !PACKAGES_CATALOG[tipo]) {
@@ -141,6 +146,7 @@ export async function POST(request: Request) {
       pagoId: match.pagoId,
       codigoPromotor,
       promotorNombre,
+      ...(botellas && botellas.length > 0 ? { botellas } : {}),
       pagador: {
         nombreTitular,
         codigoSeguridad,
@@ -151,7 +157,7 @@ export async function POST(request: Request) {
     }
 
     const { name: entradaId } = await rtdbPost('entrada', draftEntrada)
-    const codigoQr = `BEP-${entradaId}`
+    const codigoQr = `CA-${entradaId}`
     await rtdbPatch(`entrada/${entradaId}`, { codigoQr })
 
     return NextResponse.json({

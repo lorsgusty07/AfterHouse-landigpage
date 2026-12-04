@@ -93,7 +93,7 @@ export async function downloadTicketPdf(data: TicketPdfData): Promise<void> {
   doc.setTextColor(247, 244, 239)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(22)
-  doc.text('THE BAD ELF PARTY', leftX, cardY + 28.5)
+  doc.text('CHOCOLATADA ALCOHÓLICA', leftX, cardY + 28.5)
 
   // Franja de resumen de tipo + monto
   const pillY = cardY + 33

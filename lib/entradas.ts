@@ -31,6 +31,7 @@ export type EntradaRecord = {
   pagoId: string
   codigoPromotor?: string | null
   promotorNombre?: string | null
+  botellas?: string[]
   pagador: {
     nombreTitular: string
     codigoSeguridad: string | null
@@ -39,6 +40,18 @@ export type EntradaRecord = {
   creadoEn: string
   timestamp: number
 }
+
+export const DIAMOND_BOTTLE_1_OPTIONS = [
+  'Johnnie Walker Black',
+  'Chivas Regal Extra',
+  'Flor de Caña Centenario',
+] as const
+
+export const DIAMOND_BOTTLE_2_OPTIONS = [
+  'Ron Bacardi',
+  'Smirnoff Spicy',
+  'Jägermeister',
+] as const
 
 export type PagoYapeRecord = {
   app?: string

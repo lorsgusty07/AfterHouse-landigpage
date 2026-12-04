@@ -29,6 +29,8 @@ import {
 } from 'lucide-react'
 import {
   type AsistenteInput,
+  DIAMOND_BOTTLE_1_OPTIONS,
+  DIAMOND_BOTTLE_2_OPTIONS,
   PRESALE_WINDOWS,
   type PackageId,
   type TicketAvailability,
@@ -120,8 +122,12 @@ const boxPackages: Package[] = [
     kind: 'Experiencia VIP',
     price: 600,
     people: 10,
-    description: 'La experiencia definitiva. Sin límites.',
-    perks: ['10 entradas incluidas', '1 botella premium a elegir', 'JW Double Black / Chivas Regal Extra / Flor de Caña Centenario'],
+    description: 'La experiencia definitiva con 2 botellas a elegir.',
+    perks: [
+      '10 entradas incluidas',
+      '1ra botella: Johnnie Walker Black / Chivas Regal Extra / Flor de Caña Centenario',
+      '2da botella: Ron Bacardi / Smirnoff Spicy / Jägermeister',
+    ],
   },
 ]
 
@@ -140,7 +146,7 @@ const drinks = [
   { name: 'Ron Bacardi', bottle: 'Botella 700 ml', mixer: 'Coca-Cola', price: 160, image: '/bacardi.png' },
 ]
 
-const tickerItems = ['The Bad Elf Party', 'Edición Navidad', 'Sábado 12 · Diciembre', 'DJ toda la noche', 'Bar premium', 'Boxes VIP', 'Hacienda Nápoles', 'Corcho libre 9–10 PM']
+const tickerItems = ['Chocolatada Alcohólica', 'Edición Navidad', 'Sábado 12 · Diciembre', 'DJ toda la noche', 'Bar premium', 'Boxes VIP', 'Hacienda Nápoles', 'Corcho libre 9–10 PM']
 
 const attendeeFields: { key: keyof Attendee; label: string; type: string; placeholder: string; hint: string; maxLength: number; inputMode?: 'numeric' | 'tel' | 'email'; autoComplete: string }[] = [
   { key: 'firstName', label: 'Nombres', type: 'text', placeholder: 'Nombres', hint: 'Ingresa los nombres', maxLength: 80, autoComplete: 'given-name' },
@@ -225,6 +231,11 @@ function PurchaseModal({
   // Promotor (opcional)
   const [codigoPromotor, setCodigoPromotor] = useState('')
   const [promotorValidado, setPromotorValidado] = useState<{ codigo: string; nombre: string } | null>(null)
+
+  // Botellas para Box Diamond
+  const isDiamond = selected.id === 'diamond'
+  const [botella1, setBotella1] = useState<string>(DIAMOND_BOTTLE_1_OPTIONS[0])
+  const [botella2, setBotella2] = useState<string>(DIAMOND_BOTTLE_2_OPTIONS[0])
 
   // Paso de pago
   const [nombreTitular, setNombreTitular] = useState('')
@@ -376,6 +387,7 @@ function PurchaseModal({
             nombreTitular: titular,
             codigoSeguridad: cleanCode || null,
             codigoPromotor: (promotorValidado?.codigo || codigoPromotor.trim()) || undefined,
+            botellas: isDiamond ? [botella1, botella2] : undefined,
             asistentes: apiAsistentes,
           }),
         })
@@ -660,6 +672,30 @@ function PurchaseModal({
                 }) : (
                   <div className="attendee-single">
                     <AttendeeFields attendee={attendees[0]} showErrors={revealed.includes(0)} onChange={(key, value) => updateAttendee(0, key, value)} />
+                  </div>
+                )}
+
+                {isDiamond && (
+                  <div className="bottle-picker">
+                    <span className="bottle-picker-title">Elige tus 2 botellas incluidas</span>
+                    <div className="form-grid">
+                      <label className="form-field">
+                        <span>1ra botella</span>
+                        <select value={botella1} onChange={e => setBotella1(e.target.value)}>
+                          {DIAMOND_BOTTLE_1_OPTIONS.map(opt => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="form-field">
+                        <span>2da botella</span>
+                        <select value={botella2} onChange={e => setBotella2(e.target.value)}>
+                          {DIAMOND_BOTTLE_2_OPTIONS.map(opt => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
                   </div>
                 )}
 
@@ -1157,10 +1193,10 @@ export default function EventLanding() {
         <div className="hero-content">
           <p className="hero-kicker"><span className="kicker-star" aria-hidden="true" />Edición Navidad · After Hours</p>
           <h1 className="hero-title">
-            <span className="t-outline">The Bad</span>
-            <span className="t-neon">Elf</span>
+            <span className="t-outline">Chocolatada</span>
             <span className="t-party">
-              Party<span className="t-bang">!</span>
+              <span className="t-neon">Alcohólica</span>
+              <span className="t-bang">!</span>
               <span className="hero-sticker" aria-hidden="true"><small>Sáb</small>12 Dic</span>
             </span>
           </h1>
@@ -1264,8 +1300,8 @@ export default function EventLanding() {
         <div className="main-event-inner">
           <Eyebrow>El momento que estabas esperando</Eyebrow>
           <span className="midnight">00:00 <span>AM</span></span>
-          <h2>LA HORA<br /><span>DEL DUENDE.</span></h2>
-          <p>Cuando el reloj marque la medianoche, The Bad Elf Party sube de nivel. Luces encendidas, música sin freno, brindis navideño y sorpresas en pista para celebrar como se debe hasta el amanecer.</p>
+          <h2>EL BRINDIS<br /><span>ESTELAR.</span></h2>
+          <p>Cuando el reloj marque la medianoche, Chocolatada Alcohólica sube de nivel. Luces encendidas, música sin freno, brindis navideño y sorpresas en pista para celebrar como se debe hasta el amanecer.</p>
           <a href="#entradas" className="text-link">Asegura tu lugar <ArrowRight size={17} /></a>
         </div>
         <div className="event-glow" />
@@ -1278,7 +1314,7 @@ export default function EventLanding() {
             <span>AFTER<span className="brand-muted">HOURS</span></span>
           </div>
           <div className="footer-event">
-            <strong>THE BAD ELF PARTY</strong>
+            <strong>CHOCOLATADA ALCOHÓLICA</strong>
             <span>Edición Navidad · Organizado por After Hours</span>
           </div>
           <a className="button button-primary" href="#entradas">¡Compra tus entradas ahora! <ArrowRight size={16} /></a>

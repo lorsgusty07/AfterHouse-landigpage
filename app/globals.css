@@ -303,8 +303,8 @@ input:focus-visible {
   font-family: 'Barlow Condensed', sans-serif;
   font-weight: 900;
   text-transform: uppercase;
-  font-size: clamp(70px, 9.4vw, 134px);
-  line-height: .84;
+  font-size: clamp(54px, 7.6vw, 114px);
+  line-height: .88;
   letter-spacing: -.02em;
 }
 
@@ -3130,5 +3130,52 @@ input:focus-visible {
 
   .swipe-card .ticket:hover {
     transform: none;
+  }
+}
+
+/* ───────── Box Diamond Bottle Picker ───────── */
+.bottle-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #051912;
+  border: 1px solid #1e4a39;
+}
+
+.bottle-picker-title {
+  color: #e2be76;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.bottle-picker select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  background: #09241b;
+  border: 1px solid #1e4a39;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 12px;
+}
+
+.bottle-picker select:focus {
+  outline: 1px solid #e2be76;
+  border-color: #e2be76;
+}
+
+@media (max-width: 700px) {
+  .hero-title {
+    font-size: clamp(44px, 12.2vw, 76px);
+  }
+
+  .t-party {
+    flex-wrap: wrap;
+    row-gap: 10px;
   }
 }
