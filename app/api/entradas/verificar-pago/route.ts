@@ -11,7 +11,7 @@ import {
   checkPackageAvailability,
   findExistingDuplicates,
   findInternalDuplicates,
-  findMatchingYapePago,
+  findMatchingYapePagos,
   findPromotorByCode,
   isIndividualPackage,
   normalizePromoCode,
@@ -96,34 +96,57 @@ export async function POST(request: Request) {
     const precioTotal = pkg.price * (isIndividual ? cantidad : 1)
 
     const pagos = await rtdbGet<Record<string, PagoYapeRecord>>('pagos_yape')
-    const match = findMatchingYapePago(pagos, {
+    const matchResult = findMatchingYapePagos(pagos, {
       precioTotal,
       nombreTitular,
       codigoSeguridad,
     })
 
-    if (!match) {
+    if (matchResult.status === 'partial') {
       return NextResponse.json(
         {
           ok: false,
           pending: true,
-          error: 'Aún no encontramos tu pago. Verifica el monto exacto y el nombre del titular e intenta nuevamente.',
+          partial: true,
+          montoDetectado: matchResult.montoDetectado,
+          faltante: matchResult.faltante,
+          pagosDetectados: matchResult.matched.length,
+          error: `Detectamos S/. ${matchResult.montoDetectado} de S/. ${precioTotal}. Falta completar S/. ${matchResult.faltante}.`,
+        },
+        { status: 202 }
+      )
+    }
+
+    if (matchResult.status === 'none') {
+      return NextResponse.json(
+        {
+          ok: false,
+          pending: true,
+          partial: false,
+          montoDetectado: 0,
+          faltante: precioTotal,
+          pagosDetectados: 0,
+          error: 'Aún no encontramos tu pago. Verifica el monto y el nombre del titular e intenta nuevamente.',
         },
         { status: 404 }
       )
     }
 
-    // Doble chequeo rápido para evitar que el mismo pago se use dos veces
-    const freshPago = await rtdbGet<PagoYapeRecord>(`pagos_yape/${match.pagoId}`)
-    if (!freshPago || freshPago.usado === true) {
+    const matchedIds = matchResult.matched.map(m => m.pagoId)
+
+    // Doble chequeo rápido para confirmar que ninguno de los pagos haya sido usado en paralelo
+    const freshPagos = await Promise.all(
+      matchedIds.map(id => rtdbGet<PagoYapeRecord>(`pagos_yape/${id}`))
+    )
+    if (freshPagos.some(p => !p || p.usado === true)) {
       return NextResponse.json(
-        { ok: false, pending: true, error: 'Ese pago ya fue utilizado. Intenta nuevamente.' },
+        { ok: false, pending: true, error: 'Uno de los pagos ya fue procesado. Reintentando verificación...' },
         { status: 409 }
       )
     }
 
-    // Marcar pago como usado antes de crear la entrada
-    await rtdbPatch(`pagos_yape/${match.pagoId}`, { usado: true })
+    // Marcar todos los pagos utilizados como usado: true
+    await Promise.all(matchedIds.map(id => rtdbPatch(`pagos_yape/${id}`, { usado: true })))
 
     const now = Date.now()
     const cleanAsistentes: AsistenteInput[] = asistentes.map(a => ({
@@ -143,7 +166,8 @@ export async function POST(request: Request) {
       cantidad: isIndividual ? cantidad : 1,
       precioTotal,
       metodoPago,
-      pagoId: match.pagoId,
+      pagoId: matchedIds[0],
+      pagoIds: matchedIds,
       codigoPromotor,
       promotorNombre,
       ...(botellas && botellas.length > 0 ? { botellas } : {}),

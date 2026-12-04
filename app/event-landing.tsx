@@ -244,6 +244,9 @@ function PurchaseModal({
   const [verifying, setVerifying] = useState(false)
   const [notFoundNotice, setNotFoundNotice] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [maxAttemptsState, setMaxAttemptsState] = useState(10)
+  const [montoDetectado, setMontoDetectado] = useState(0)
+  const [pagosDetectados, setPagosDetectados] = useState(0)
   const cancelVerifyRef = useRef(false)
 
   // Confirmación
@@ -370,10 +373,11 @@ function PurchaseModal({
     setVerifying(true)
     cancelVerifyRef.current = false
 
-    const maxAttempts = 10
+    let currentMaxAttempts = total > 500 ? 30 : 10
+    setMaxAttemptsState(currentMaxAttempts)
     const apiAsistentes = toApiAsistentes(attendees)
 
-    for (let i = 1; i <= maxAttempts; i++) {
+    for (let i = 1; i <= currentMaxAttempts; i++) {
       if (cancelVerifyRef.current) break
       setAttempt(i)
       try {
@@ -391,13 +395,31 @@ function PurchaseModal({
             asistentes: apiAsistentes,
           }),
         })
-        const data = (await res.json()) as { ok?: boolean; pending?: boolean; codigoQr?: string; error?: string }
+        const data = (await res.json()) as {
+          ok?: boolean
+          pending?: boolean
+          partial?: boolean
+          montoDetectado?: number
+          faltante?: number
+          pagosDetectados?: number
+          codigoQr?: string
+          error?: string
+        }
         if (res.ok && data.ok && data.codigoQr) {
+          setMontoDetectado(total)
           setCodigoQr(data.codigoQr)
           setStep('confirmed')
           setVerifying(false)
           onConfirmed()
           return
+        }
+        if (typeof data.montoDetectado === 'number') {
+          setMontoDetectado(data.montoDetectado)
+          setPagosDetectados(data.pagosDetectados ?? 0)
+          if (data.montoDetectado > 0 && currentMaxAttempts < 40) {
+            currentMaxAttempts = 40
+            setMaxAttemptsState(40)
+          }
         }
         if (!data.pending) {
           setError(data.error || 'No se pudo completar la verificación.')
@@ -410,7 +432,7 @@ function PurchaseModal({
         return
       }
 
-      if (i < maxAttempts && !cancelVerifyRef.current) {
+      if (i < currentMaxAttempts && !cancelVerifyRef.current) {
         await new Promise(resolve => setTimeout(resolve, 3000))
       }
     }
@@ -490,7 +512,16 @@ function PurchaseModal({
           <>
             <Eyebrow>Paso 2 de 2 · Pago seguro</Eyebrow>
             <h2 id="purchase-title">Paga con Yape</h2>
-            <p className="modal-intro">Realiza el pago exacto de <strong>S/. {total}</strong> y luego presiona verificar.</p>
+            <p className="modal-intro">
+              {total > 500 ? (
+                <>
+                  Yape permite hasta S/. 500 por operación: realiza <strong>2 yapeos desde la misma cuenta</strong> (ej.{' '}
+                  <strong>S/. 500 + S/. {total - 500}</strong>) para completar <strong>S/. {total}</strong>.
+                </>
+              ) : (
+                <>Realiza el pago exacto de <strong>S/. {total}</strong> y luego presiona verificar.</>
+              )}
+            </p>
             <form onSubmit={handleVerifyPayment} noValidate>
               <div className="payment-scroll">
                 <div className="method-tabs" role="tablist" aria-label="Método de pago">
@@ -516,9 +547,14 @@ function PurchaseModal({
                       </button>
                     </div>
                     <div className="yape-amount">
-                      <span>Monto exacto</span>
+                      <span>{total > 500 ? 'Total a completar' : 'Monto exacto'}</span>
                       <strong>S/. {total}</strong>
                     </div>
+                    {total > 500 && (
+                      <div className="yape-split-note">
+                        Puedes enviar <strong>S/. 500 + S/. {total - 500}</strong> (o 2 partes que sumen S/. {total}).
+                      </div>
+                    )}
                     {promotorValidado && (
                       <div className="promo-applied">
                         Promotor: <strong>{promotorValidado.nombre}</strong> ({promotorValidado.codigo})
@@ -527,6 +563,29 @@ function PurchaseModal({
                     <p className="yape-tip">Puedes yapear escaneando el QR o desde Plin al número indicado.</p>
                   </div>
                 </div>
+
+                {(total > 500 || montoDetectado > 0) && (
+                  <div className={`live-payment-progress ${montoDetectado > 0 ? 'has-partial' : ''}`} aria-live="polite">
+                    <div className="live-progress-top">
+                      <div>
+                        <span>Verificado en vivo</span>
+                        <strong>S/. {montoDetectado} <small>de S/. {total}</small></strong>
+                      </div>
+                      <div className="live-progress-missing">
+                        <span>Falta</span>
+                        <strong>S/. {Math.max(0, total - montoDetectado)}</strong>
+                      </div>
+                    </div>
+                    <div className="progress-bar">
+                      <span style={{ width: `${Math.min(100, (montoDetectado / total) * 100)}%` }} />
+                    </div>
+                    <small className="live-progress-foot">
+                      {montoDetectado > 0
+                        ? `${pagosDetectados} ${pagosDetectados === 1 ? 'pago detectado' : 'pagos detectados'} · Esperando S/. ${Math.max(0, total - montoDetectado)} restantes de la misma cuenta`
+                        : 'Envía el primer Yape y presiona Verificar para ver tu avance en vivo'}
+                    </small>
+                  </div>
+                )}
 
                 <div className="form-grid payment-fields">
                   <label className="form-field form-field-wide">
@@ -560,15 +619,19 @@ function PurchaseModal({
                   <div className="verifying-box" role="status" aria-live="polite">
                     <Loader2 size={18} className="spin-icon" />
                     <div>
-                      <strong>Buscando tu pago en Yape...</strong>
-                      <span>Intento {attempt} de 10 · Esto puede tardar unos segundos</span>
+                      <strong>
+                        {montoDetectado > 0
+                          ? `S/. ${montoDetectado} verificado · Esperando S/. ${Math.max(0, total - montoDetectado)} restantes...`
+                          : 'Buscando tu pago en Yape...'}
+                      </strong>
+                      <span>Intento {attempt} de {maxAttemptsState} · Actualización automática cada 3s</span>
                     </div>
                     <button
                       type="button"
                       className="cancel-verify-btn"
                       onClick={() => { cancelVerifyRef.current = true; setVerifying(false) }}
                     >
-                      Detener
+                      Pausar
                     </button>
                   </div>
                 )}
@@ -577,11 +640,23 @@ function PurchaseModal({
                   <div className="verify-not-found" role="alert">
                     <AlertCircle size={18} />
                     <div>
-                      <strong>No se pudo corroborar tu pago todavía</strong>
-                      <p>
-                        Espera unos momentos y vuelve a intentarlo — a veces la notificación de Yape tarda unos segundos en llegar.
-                        Asegúrate también de haber enviado exactamente <strong>S/. {total}</strong> al <strong>{PAYMENT_PHONE}</strong> y que el nombre del titular coincida.
-                      </p>
+                      {montoDetectado > 0 ? (
+                        <>
+                          <strong>Ya corroboramos S/. {montoDetectado} de S/. {total}</strong>
+                          <p>
+                            Falta completar <strong>S/. {Math.max(0, total - montoDetectado)}</strong> desde la misma cuenta al{' '}
+                            <strong>{PAYMENT_PHONE}</strong>. En cuanto envíes el monto restante, presiona <strong>Completar verificación</strong>.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <strong>No se pudo corroborar tu pago todavía</strong>
+                          <p>
+                            Espera unos momentos y vuelve a intentarlo — a veces la notificación de Yape tarda unos segundos en llegar.
+                            Asegúrate también de enviar al <strong>{PAYMENT_PHONE}</strong> y que el nombre del titular coincida.
+                          </p>
+                        </>
+                      )}
                     </div>
                   </div>
                 )}
@@ -601,6 +676,8 @@ function PurchaseModal({
                 <button className="button button-primary" type="submit" disabled={verifying}>
                   {verifying ? (
                     <><Loader2 size={16} className="spin-icon" /> Verificando...</>
+                  ) : montoDetectado > 0 ? (
+                    <><RefreshCw size={15} /> Completar verificación</>
                   ) : notFoundNotice ? (
                     <><RefreshCw size={15} /> Volver a corroborar</>
                   ) : (

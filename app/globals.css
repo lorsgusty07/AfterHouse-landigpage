@@ -3179,3 +3179,80 @@ input:focus-visible {
     row-gap: 10px;
   }
 }
+
+/* ───────── Multi-Yape Live Accumulation Progress ───────── */
+.yape-split-note {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(226, 190, 118, .12);
+  border: 1px solid rgba(226, 190, 118, .35);
+  color: #f6e6c2;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.live-payment-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: #051912;
+  border: 1px solid #1e4a39;
+}
+
+.live-payment-progress.has-partial {
+  border-color: #e2be76;
+  background: linear-gradient(155deg, rgba(7, 80, 57, .45), #051912 85%);
+  box-shadow: 0 0 24px rgba(7, 80, 57, .35);
+}
+
+.live-progress-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.live-progress-top > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.live-progress-top span {
+  color: #9db4aa;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.live-progress-top strong {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 800;
+  font-size: 28px;
+  line-height: 1;
+  color: #fff;
+}
+
+.live-progress-top strong small {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9db4aa;
+}
+
+.live-progress-missing {
+  text-align: right;
+}
+
+.live-progress-missing strong {
+  color: #e2be76;
+}
+
+.live-progress-foot {
+  color: #b4c7be;
+  font-size: 11px;
+  line-height: 1.4;
+}

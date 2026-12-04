@@ -29,6 +29,7 @@ export type EntradaRecord = {
   precioTotal: number
   metodoPago: MetodoPago
   pagoId: string
+  pagoIds?: string[]
   codigoPromotor?: string | null
   promotorNombre?: string | null
   botellas?: string[]
@@ -409,7 +410,54 @@ function matchesTitularInRaw(nombreTitular: string, raw: string): boolean {
   return matchedCount >= 2
 }
 
-export function findMatchingYapePago(
+export type YapeMatchResult =
+  | {
+      status: 'complete'
+      matched: { pagoId: string; pago: PagoYapeRecord }[]
+      montoDetectado: number
+      faltante: 0
+    }
+  | {
+      status: 'partial'
+      matched: { pagoId: string; pago: PagoYapeRecord }[]
+      montoDetectado: number
+      faltante: number
+    }
+  | {
+      status: 'none'
+      matched: []
+      montoDetectado: 0
+      faltante: number
+    }
+
+function findExactSubset(
+  items: { pagoId: string; pago: PagoYapeRecord; monto: number }[],
+  target: number
+): { pagoId: string; pago: PagoYapeRecord; monto: number }[] | null {
+  const limit = Math.min(items.length, 8)
+  const pool = items.slice(0, limit)
+
+  function dfs(
+    index: number,
+    sum: number,
+    picked: { pagoId: string; pago: PagoYapeRecord; monto: number }[]
+  ): { pagoId: string; pago: PagoYapeRecord; monto: number }[] | null {
+    if (Math.abs(sum - target) <= 0.01 && picked.length > 0) {
+      return picked
+    }
+    if (sum > target + 0.01 || index >= pool.length) {
+      return null
+    }
+    const current = pool[index]
+    const withCurrent = dfs(index + 1, Math.round((sum + current.monto) * 100) / 100, [...picked, current])
+    if (withCurrent) return withCurrent
+    return dfs(index + 1, sum, picked)
+  }
+
+  return dfs(0, 0, [])
+}
+
+export function findMatchingYapePagos(
   pagos: Record<string, PagoYapeRecord> | null,
   params: {
     precioTotal: number
@@ -417,42 +465,90 @@ export function findMatchingYapePago(
     codigoSeguridad?: string | null
     now?: number
   }
-): { pagoId: string; pago: PagoYapeRecord } | null {
-  if (!pagos) return null
+): YapeMatchResult {
+  const target = Math.round(params.precioTotal * 100) / 100
+  if (!pagos) {
+    return { status: 'none', matched: [], montoDetectado: 0, faltante: target }
+  }
   const now = params.now ?? Date.now()
   const cleanCode = params.codigoSeguridad?.replace(/\D/g, '') || null
 
-  // Ordenar del más reciente al más antiguo
-  const candidates = Object.entries(pagos)
+  // Filtrar todos los pagos recientes, no usados, del mismo titular
+  const validCandidates = Object.entries(pagos)
     .map(([pagoId, pago]) => ({ pagoId, pago, ts: getPagoTimestamp(pago) }))
     .filter((item): item is { pagoId: string; pago: PagoYapeRecord; ts: number } => item.ts !== null)
     .sort((a, b) => b.ts - a.ts)
+    .filter(({ pago, ts }) => {
+      if (pago.usado === true) return false
+      if (pago.tieneMonto === false) return false
+      if (typeof pago.monto !== 'number' || pago.monto <= 0) return false
 
-  for (const { pagoId, pago, ts } of candidates) {
-    if (pago.usado === true) continue
-    if (pago.tieneMonto === false) continue
-    if (typeof pago.monto !== 'number' || Math.abs(pago.monto - params.precioTotal) > 0.01) continue
+      const age = now - ts
+      if (age > PAYMENT_WINDOW_MS || age < -FUTURE_SKEW_MS) return false
 
-    // Ventana de tiempo
-    const age = now - ts
-    if (age > PAYMENT_WINDOW_MS || age < -FUTURE_SKEW_MS) continue
+      const raw = pago.raw || ''
+      if (!raw) return false
 
-    const raw = pago.raw || ''
-    if (!raw) continue
+      if (cleanCode) {
+        const rawCode = extractSecurityCode(raw)
+        if (rawCode && rawCode !== cleanCode) return false
+        if (!rawCode && !raw.includes(cleanCode)) return false
+      }
 
-    // Si el usuario ingresó código de seguridad (3 dígitos) y el raw tiene código de seguridad, deben coincidir
-    if (cleanCode) {
-      const rawCode = extractSecurityCode(raw)
-      if (rawCode && rawCode !== cleanCode) continue
-      if (!rawCode && !raw.includes(cleanCode)) continue
-    }
+      return matchesTitularInRaw(params.nombreTitular, raw)
+    })
+    .map(({ pagoId, pago }) => ({
+      pagoId,
+      pago,
+      monto: Math.round(Number(pago.monto) * 100) / 100,
+    }))
 
-    if (!matchesTitularInRaw(params.nombreTitular, raw)) continue
-
-    return { pagoId, pago }
+  if (validCandidates.length === 0) {
+    return { status: 'none', matched: [], montoDetectado: 0, faltante: target }
   }
 
-  return null
+  // 1. Priorizar coincidencia exacta en un solo pago
+  const singleExact = validCandidates.find(c => Math.abs(c.monto - target) <= 0.01)
+  if (singleExact) {
+    return {
+      status: 'complete',
+      matched: [{ pagoId: singleExact.pagoId, pago: singleExact.pago }],
+      montoDetectado: target,
+      faltante: 0,
+    }
+  }
+
+  // 2. Buscar combinación exacta de 2 o más pagos (ej. S/. 500 + S/. 100 = S/. 600)
+  const exactSubset = findExactSubset(validCandidates, target)
+  if (exactSubset) {
+    return {
+      status: 'complete',
+      matched: exactSubset.map(({ pagoId, pago }) => ({ pagoId, pago })),
+      montoDetectado: target,
+      faltante: 0,
+    }
+  }
+
+  // 3. Progreso parcial acumulado (suma de pagos <= target sin pasarse)
+  let partialSum = 0
+  const partialMatched: { pagoId: string; pago: PagoYapeRecord }[] = []
+  for (const c of validCandidates) {
+    if (c.monto < target && partialSum + c.monto < target - 0.01) {
+      partialSum = Math.round((partialSum + c.monto) * 100) / 100
+      partialMatched.push({ pagoId: c.pagoId, pago: c.pago })
+    }
+  }
+
+  if (partialSum > 0) {
+    return {
+      status: 'partial',
+      matched: partialMatched,
+      montoDetectado: partialSum,
+      faltante: Math.max(0, Math.round((target - partialSum) * 100) / 100),
+    }
+  }
+
+  return { status: 'none', matched: [], montoDetectado: 0, faltante: target }
 }
 
 export function normalizePromoCode(value: string): string {
