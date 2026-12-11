@@ -1,63 +1,38 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Camera,
   CameraOff,
-  Check,
   CheckCircle2,
-  Copy,
-  DollarSign,
+  Clock3,
+  ExternalLink,
   Loader2,
   Lock,
   LogOut,
-  Megaphone,
-  Plus,
   QrCode,
   RefreshCw,
   Search,
-  Ticket,
-  Trash2,
   Users,
   XCircle,
 } from 'lucide-react'
-import { type EntradaRecord, type PromotorRecord, isIndividualPackage } from '@/lib/entradas'
+import type { InvitadoRecord } from '@/lib/cumple'
 import './dashboard.css'
 
-type PorTipo = {
-  early_bird: number
-  preventa_1: number
-  preventa_2: number
-  general: number
-  platinum: number
-  diamond: number
-}
-type EntradaItem = EntradaRecord & { id: string }
-type PromotorStats = {
-  compras: number
-  entradas: number
-  asistentes: number
-  totalVendido: number
-  porTipo: PorTipo
-}
-type PromotorItem = PromotorRecord & { id: string; stats: PromotorStats }
-
+type InvitadoItem = InvitadoRecord & { id: string }
 type Stats = {
-  totalCompras: number
-  totalEntradas: number
-  totalVendido: number
-  totalAsistentes: number
-  entradasEscaneadas: number
-  asistentesEscaneados: number
-  porTipo: PorTipo
+  totalRegistrados: number
+  totalEscaneados: number
+  totalPendientes: number
 }
 
 type ScanResult = {
   status: 'ok' | 'already_scanned' | 'not_found' | 'error'
   message: string
-  entradaId?: string
-  entrada?: EntradaRecord
+  invitadoId?: string
+  invitado?: InvitadoRecord
 }
 
 function formatDate(iso?: string | null) {
@@ -85,23 +60,15 @@ export default function DashboardPage() {
   const [loggingIn, setLoggingIn] = useState(false)
 
   // Dashboard state
-  const [tab, setTab] = useState<'resumen' | 'promotores' | 'escaner'>('resumen')
+  const [tab, setTab] = useState<'invitados' | 'escaner'>('invitados')
   const [loadingData, setLoadingData] = useState(false)
   const [dataError, setDataError] = useState('')
   const [stats, setStats] = useState<Stats | null>(null)
-  const [entradas, setEntradas] = useState<EntradaItem[]>([])
+  const [invitados, setInvitados] = useState<InvitadoItem[]>([])
+  const [mostrarLista, setMostrarLista] = useState(true)
+  const [togglingLista, setTogglingLista] = useState(false)
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'scanned'>('all')
-
-  // Promotores state
-  const [promotores, setPromotores] = useState<PromotorItem[]>([])
-  const [promoNombre, setPromoNombre] = useState('')
-  const [promoCodigo, setPromoCodigo] = useState('')
-  const [creatingPromo, setCreatingPromo] = useState(false)
-  const [promoError, setPromoError] = useState('')
-  const [createdPromo, setCreatedPromo] = useState<PromotorRecord | null>(null)
-  const [copiedCode, setCopiedCode] = useState<string | null>(null)
-  const [deletingPromoId, setDeletingPromoId] = useState<string | null>(null)
 
   // Scanner state
   const [cameraActive, setCameraActive] = useState(false)
@@ -116,37 +83,25 @@ export default function DashboardPage() {
     setLoadingData(true)
     setDataError('')
     try {
-      const [resEntradas, resPromos] = await Promise.all([
-        fetch('/api/admin/entradas', { cache: 'no-store' }),
-        fetch('/api/admin/promotores', { cache: 'no-store' }),
-      ])
-
-      if (resEntradas.status === 401 || resPromos.status === 401) {
+      const res = await fetch('/api/admin/entradas', { cache: 'no-store' })
+      if (res.status === 401) {
         setAuthenticated(false)
         return
       }
-
-      const dataEntradas = (await resEntradas.json()) as {
+      const data = (await res.json()) as {
         ok?: boolean
+        mostrarLista?: boolean
         stats?: Stats
-        entradas?: EntradaItem[]
+        invitados?: InvitadoItem[]
         error?: string
       }
-      if (!resEntradas.ok || !dataEntradas.ok) {
-        setDataError(dataEntradas.error || 'Error al cargar las entradas.')
-      } else {
-        setStats(dataEntradas.stats ?? null)
-        setEntradas(dataEntradas.entradas ?? [])
+      if (!res.ok || !data.ok) {
+        setDataError(data.error || 'Error al cargar los invitados.')
+        return
       }
-
-      const dataPromos = (await resPromos.json()) as {
-        ok?: boolean
-        promotores?: PromotorItem[]
-        error?: string
-      }
-      if (resPromos.ok && dataPromos.ok) {
-        setPromotores(dataPromos.promotores ?? [])
-      }
+      setMostrarLista(data.mostrarLista ?? true)
+      setStats(data.stats ?? null)
+      setInvitados(data.invitados ?? [])
     } catch {
       setDataError('Error de conexión con el servidor.')
     } finally {
@@ -260,75 +215,6 @@ export default function DashboardPage() {
     scanBusyRef.current = false
   }
 
-  const handleCreatePromotor = async (event: React.FormEvent) => {
-    event.preventDefault()
-    setPromoError('')
-    setCreatedPromo(null)
-    const nombre = promoNombre.trim()
-    if (nombre.length < 2) {
-      setPromoError('Ingresa el nombre del promotor.')
-      return
-    }
-
-    setCreatingPromo(true)
-    try {
-      const res = await fetch('/api/admin/promotores', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nombre,
-          codigo: promoCodigo.trim() || undefined,
-        }),
-      })
-      if (res.status === 401) {
-        setAuthenticated(false)
-        return
-      }
-      const data = (await res.json()) as { ok?: boolean; promotor?: PromotorRecord; error?: string }
-      if (!res.ok || !data.ok || !data.promotor) {
-        setPromoError(data.error || 'No se pudo crear el promotor.')
-        return
-      }
-      setCreatedPromo(data.promotor)
-      setPromoNombre('')
-      setPromoCodigo('')
-      fetchAll()
-    } catch {
-      setPromoError('Error de conexión al crear el promotor.')
-    } finally {
-      setCreatingPromo(false)
-    }
-  }
-
-  const handleDeletePromotor = async (id: string, nombre: string) => {
-    if (!window.confirm(`¿Eliminar al promotor "${nombre}"? Las entradas ya vendidas conservarán su registro.`)) {
-      return
-    }
-    setDeletingPromoId(id)
-    try {
-      const res = await fetch(`/api/admin/promotores?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
-      if (res.status === 401) {
-        setAuthenticated(false)
-        return
-      }
-      if (res.ok) {
-        setPromotores(current => current.filter(p => p.id !== id))
-      }
-    } finally {
-      setDeletingPromoId(null)
-    }
-  }
-
-  const copyPromoCode = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopiedCode(code)
-      setTimeout(() => setCopiedCode(null), 1800)
-    } catch {
-      // ignore
-    }
-  }
-
   const handleLogin = async (event: React.FormEvent) => {
     event.preventDefault()
     setLoginError('')
@@ -354,34 +240,52 @@ export default function DashboardPage() {
     }
   }
 
+  const handleToggleLista = async () => {
+    if (togglingLista) return
+    const next = !mostrarLista
+    setMostrarLista(next)
+    setTogglingLista(true)
+    try {
+      const res = await fetch('/api/admin/config', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mostrarLista: next }),
+      })
+      if (res.status === 401) {
+        setAuthenticated(false)
+        return
+      }
+      if (!res.ok) {
+        setMostrarLista(!next)
+        setDataError('No se pudo actualizar la visibilidad de la lista.')
+      }
+    } catch {
+      setMostrarLista(!next)
+      setDataError('Error de conexión al cambiar el switch.')
+    } finally {
+      setTogglingLista(false)
+    }
+  }
+
   const handleLogout = async () => {
     await stopCamera()
     await fetch('/api/admin/login', { method: 'DELETE' })
     setAuthenticated(false)
-    setEntradas([])
-    setPromotores([])
+    setInvitados([])
     setStats(null)
   }
 
-  const filteredEntradas = entradas.filter(item => {
+  const filteredInvitados = invitados.filter(item => {
     if (statusFilter === 'scanned' && !item.escaneado) return false
     if (statusFilter === 'pending' && item.escaneado) return false
     if (!query.trim()) return true
     const q = query.trim().toLowerCase()
-    const inHeader =
-      (item.codigoQr || '').toLowerCase().includes(q) ||
-      (item.tipoNombre || '').toLowerCase().includes(q) ||
-      (item.pagador?.nombreTitular || '').toLowerCase().includes(q) ||
-      (item.codigoPromotor || '').toLowerCase().includes(q) ||
-      (item.promotorNombre || '').toLowerCase().includes(q)
-    const inAttendees = (item.asistentes || []).some(
-      a =>
-        `${a.nombres} ${a.apellidos}`.toLowerCase().includes(q) ||
-        (a.dni || '').includes(q) ||
-        (a.correo || '').toLowerCase().includes(q) ||
-        (a.telefono || '').includes(q)
+    return (
+      `${item.nombres} ${item.apellidos}`.toLowerCase().includes(q) ||
+      (item.dni || '').includes(q) ||
+      (item.telefono || '').includes(q) ||
+      (item.codigoQr || '').toLowerCase().includes(q)
     )
-    return inHeader || inAttendees
   })
 
   if (checkingAuth) {
@@ -397,10 +301,10 @@ export default function DashboardPage() {
       <div className="dash-center">
         <form className="dash-login-card" onSubmit={handleLogin}>
           <div className="dash-login-brand">
-            <span className="brand-mark">AH</span>
+            <span className="brand-mark">G</span>
             <div>
-              <strong>AFTER HOURS</strong>
-              <small>Panel de administración</small>
+              <strong>CUMPLEAÑOS DE GUSTAVO</strong>
+              <small>Panel de control y escáner</small>
             </div>
           </div>
           <h1>Iniciar sesión</h1>
@@ -440,24 +344,19 @@ export default function DashboardPage() {
     <div className="dash-shell">
       <header className="dash-header">
         <div className="dash-header-left">
-          <a href="/" className="brand">
-            <span className="brand-mark">AH</span>
-            <span>AFTER<span className="brand-muted">ADMIN</span></span>
-          </a>
+          <Link href="/" className="brand">
+            <span className="brand-mark">G</span>
+            <span>
+              GUSTAVO<span className="brand-muted">ADMIN</span>
+            </span>
+          </Link>
           <nav className="dash-tabs" aria-label="Secciones del panel">
             <button
               type="button"
-              className={`dash-tab ${tab === 'resumen' ? 'is-active' : ''}`}
-              onClick={() => setTab('resumen')}
+              className={`dash-tab ${tab === 'invitados' ? 'is-active' : ''}`}
+              onClick={() => setTab('invitados')}
             >
-              <Ticket size={15} /> Ventas y asistentes
-            </button>
-            <button
-              type="button"
-              className={`dash-tab ${tab === 'promotores' ? 'is-active' : ''}`}
-              onClick={() => setTab('promotores')}
-            >
-              <Megaphone size={15} /> Promotores ({promotores.length})
+              <Users size={15} /> Invitados ({stats?.totalRegistrados ?? 0})
             </button>
             <button
               type="button"
@@ -469,6 +368,10 @@ export default function DashboardPage() {
           </nav>
         </div>
         <div className="dash-header-actions">
+          <Link href="/lista" className="dash-icon-btn">
+            <ExternalLink size={15} />
+            <span>Lista pública</span>
+          </Link>
           <button type="button" className="dash-icon-btn" onClick={fetchAll} disabled={loadingData} title="Actualizar">
             <RefreshCw size={15} className={loadingData ? 'spin-icon' : ''} />
             <span>Actualizar</span>
@@ -483,36 +386,37 @@ export default function DashboardPage() {
       <main className="dash-main">
         {dataError && <div className="dash-alert-error">{dataError}</div>}
 
-        {tab === 'resumen' ? (
+        {tab === 'invitados' ? (
           <>
-            <section className="dash-kpis">
+            <section className="dash-switch-card">
+              <div>
+                <strong>Mostrar botón &ldquo;Ver lista&rdquo; en la página</strong>
+                <small>
+                  {mostrarLista
+                    ? 'Encendido · Los visitantes ven el botón y pueden abrir /lista.'
+                    : 'Deshabilitado · El botón y la lista pública están ocultos.'}
+                </small>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={mostrarLista}
+                disabled={togglingLista}
+                className={`dash-switch ${mostrarLista ? 'is-on' : ''}`}
+                onClick={handleToggleLista}
+              >
+                <span className="dash-switch-thumb" />
+              </button>
+            </section>
+
+            <section className="dash-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
               <article className="dash-kpi dash-kpi-highlight">
                 <div className="dash-kpi-head">
-                  <span>Total vendido</span>
-                  <DollarSign size={18} />
-                </div>
-                <strong>S/. {stats?.totalVendido ?? 0}</strong>
-                <small>{stats?.totalCompras ?? 0} compras confirmadas</small>
-              </article>
-
-              <article className="dash-kpi">
-                <div className="dash-kpi-head">
-                  <span>Entradas vendidas</span>
-                  <Ticket size={18} />
-                </div>
-                <strong>{stats?.totalEntradas ?? 0}</strong>
-                <small>
-                  EB: {stats?.porTipo.early_bird ?? 0} · P1: {stats?.porTipo.preventa_1 ?? 0} · P2: {stats?.porTipo.preventa_2 ?? 0} · Gen: {stats?.porTipo.general ?? 0} · Plat: {stats?.porTipo.platinum ?? 0} · Diam: {stats?.porTipo.diamond ?? 0}
-                </small>
-              </article>
-
-              <article className="dash-kpi">
-                <div className="dash-kpi-head">
-                  <span>Total asistentes</span>
+                  <span>Total registrados</span>
                   <Users size={18} />
                 </div>
-                <strong>{stats?.totalAsistentes ?? 0}</strong>
-                <small>Personas registradas</small>
+                <strong>{stats?.totalRegistrados ?? 0}</strong>
+                <small>Invitados en cumple_gustavo</small>
               </article>
 
               <article className="dash-kpi">
@@ -521,10 +425,19 @@ export default function DashboardPage() {
                   <CheckCircle2 size={18} />
                 </div>
                 <strong>
-                  {stats?.entradasEscaneadas ?? 0}
-                  <span>/{stats?.totalCompras ?? 0}</span>
+                  {stats?.totalEscaneados ?? 0}
+                  <span>/{stats?.totalRegistrados ?? 0}</span>
                 </strong>
-                <small>{stats?.asistentesEscaneados ?? 0} asistentes dentro</small>
+                <small>Pases QR escaneados</small>
+              </article>
+
+              <article className="dash-kpi">
+                <div className="dash-kpi-head">
+                  <span>Por llegar</span>
+                  <Clock3 size={18} />
+                </div>
+                <strong>{stats?.totalPendientes ?? 0}</strong>
+                <small>Pendientes de ingreso</small>
               </article>
             </section>
 
@@ -535,7 +448,7 @@ export default function DashboardPage() {
                   type="text"
                   value={query}
                   onChange={e => setQuery(e.target.value)}
-                  placeholder="Buscar por nombre, DNI, correo, promotor o código QR..."
+                  placeholder="Buscar por nombre, DNI, celular o código QR..."
                 />
               </div>
               <div className="dash-filters">
@@ -546,172 +459,50 @@ export default function DashboardPage() {
                     className={`dash-filter ${statusFilter === f ? 'is-active' : ''}`}
                     onClick={() => setStatusFilter(f)}
                   >
-                    {f === 'all' ? 'Todos' : f === 'pending' ? 'Pendientes' : 'Escaneados'}
+                    {f === 'all' ? 'Todos' : f === 'pending' ? 'Pendientes' : 'Ingresaron'}
                   </button>
                 ))}
               </div>
             </section>
 
             <section className="dash-list">
-              {loadingData && entradas.length === 0 ? (
-                <div className="dash-empty">Cargando entradas...</div>
-              ) : filteredEntradas.length === 0 ? (
-                <div className="dash-empty">No hay entradas que coincidan con la búsqueda.</div>
+              {loadingData && invitados.length === 0 ? (
+                <div className="dash-empty">Cargando invitados...</div>
+              ) : filteredInvitados.length === 0 ? (
+                <div className="dash-empty">No hay invitados que coincidan con la búsqueda.</div>
               ) : (
-                filteredEntradas.map(item => (
+                filteredInvitados.map(item => (
                   <article key={item.id} className={`dash-entry ${item.escaneado ? 'is-scanned' : ''}`}>
                     <div className="dash-entry-top">
                       <div className="dash-entry-title">
-                        <div className="dash-badges-row">
-                          <span className={`dash-badge ${item.escaneado ? 'badge-ok' : 'badge-pending'}`}>
-                            {item.escaneado ? '✓ Escaneado · Ingresó' : 'Pendiente de ingreso'}
-                          </span>
-                          {item.codigoPromotor && (
-                            <span className="dash-badge badge-promo">
-                              Promotor: {item.promotorNombre ? `${item.promotorNombre} (${item.codigoPromotor})` : item.codigoPromotor}
-                            </span>
-                          )}
-                        </div>
+                        <span className={`dash-badge ${item.escaneado ? 'badge-ok' : 'badge-pending'}`}>
+                          {item.escaneado ? '✓ Escaneado · Ingresó' : 'Pendiente de ingreso'}
+                        </span>
                         <h3>
-                          {item.tipoNombre} {isIndividualPackage(item.tipo) && item.cantidad > 1 ? `×${item.cantidad}` : ''}
+                          {item.nombres} {item.apellidos}
                         </h3>
-                        {item.botellas && item.botellas.length > 0 && (
-                          <small className="dash-bottles-note">Botellas: {item.botellas.join(' + ')}</small>
-                        )}
                         <code>{item.codigoQr || item.id}</code>
                       </div>
                       <div className="dash-entry-meta">
-                        <strong>S/. {item.precioTotal}</strong>
-                        <span>{(item.metodoPago || 'yape').toUpperCase()} · {item.pagador?.nombreTitular}</span>
+                        <span>DNI {item.dni} · Cel. {item.telefono}</span>
                         <small>
-                          Compra: {formatDate(item.creadoEn)}
+                          Registro: {formatDate(item.creadoEn)}
                           {item.escaneadoEn ? ` · Ingresó: ${formatDate(item.escaneadoEn)}` : ''}
                         </small>
                       </div>
-                    </div>
-                    <div className="dash-attendees-grid">
-                      {(item.asistentes || []).map((a, i) => (
-                        <div key={i} className="dash-attendee-pill">
-                          <strong>{a.nombres} {a.apellidos}</strong>
-                          <span>DNI {a.dni} · {a.telefono}</span>
-                          <small>{a.correo}</small>
-                        </div>
-                      ))}
                     </div>
                   </article>
                 ))
               )}
             </section>
           </>
-        ) : tab === 'promotores' ? (
-          <section className="promo-section">
-            <form className="promo-create-card" onSubmit={handleCreatePromotor}>
-              <div>
-                <h2>Registrar promotor</h2>
-                <p>Ingresa el nombre del promotor y genera su código único para rastrear sus ventas.</p>
-              </div>
-              <div className="promo-create-grid">
-                <label className="form-field">
-                  <span>Nombre del promotor</span>
-                  <input
-                    type="text"
-                    value={promoNombre}
-                    onChange={e => setPromoNombre(e.target.value)}
-                    placeholder="Ej. Carlos Mendoza"
-                    maxLength={80}
-                    required
-                  />
-                </label>
-                <label className="form-field">
-                  <span>Código personalizado (opcional)</span>
-                  <input
-                    type="text"
-                    value={promoCodigo}
-                    onChange={e => setPromoCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
-                    placeholder="Vacío = generar automático"
-                    maxLength={20}
-                  />
-                </label>
-                <button type="submit" className="button button-primary promo-create-btn" disabled={creatingPromo}>
-                  {creatingPromo ? <Loader2 size={16} className="spin-icon" /> : <Plus size={16} />}
-                  {creatingPromo ? 'Creando...' : 'Generar promotor'}
-                </button>
-              </div>
-              {promoError && <p className="form-error">{promoError}</p>}
-              {createdPromo && (
-                <div className="promo-created-banner">
-                  <span>
-                    Promotor <strong>{createdPromo.nombre}</strong> creado con código{' '}
-                    <code>{createdPromo.codigo}</code>
-                  </span>
-                  <button type="button" className="copy-btn" onClick={() => copyPromoCode(createdPromo.codigo)}>
-                    {copiedCode === createdPromo.codigo ? <><Check size={13} /> Copiado</> : <><Copy size={13} /> Copiar código</>}
-                  </button>
-                </div>
-              )}
-            </form>
-
-            <div className="promo-list">
-              {loadingData && promotores.length === 0 ? (
-                <div className="dash-empty">Cargando promotores...</div>
-              ) : promotores.length === 0 ? (
-                <div className="dash-empty">Aún no hay promotores registrados. Crea el primero arriba.</div>
-              ) : (
-                promotores.map(promo => (
-                  <article key={promo.id} className="promo-card">
-                    <div className="promo-card-head">
-                      <div className="promo-card-info">
-                        <h3>{promo.nombre}</h3>
-                        <div className="promo-code-row">
-                          <code className="promo-code-chip">{promo.codigo}</code>
-                          <button type="button" className="copy-btn" onClick={() => copyPromoCode(promo.codigo)}>
-                            {copiedCode === promo.codigo ? <><Check size={13} /> Copiado</> : <><Copy size={13} /> Copiar</>}
-                          </button>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="promo-delete-btn"
-                        disabled={deletingPromoId === promo.id}
-                        onClick={() => handleDeletePromotor(promo.id, promo.nombre)}
-                        title="Eliminar promotor"
-                        aria-label={`Eliminar promotor ${promo.nombre}`}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-
-                    <div className="promo-metrics">
-                      <div className="promo-metric promo-metric-accent">
-                        <span>Entradas</span>
-                        <strong>{promo.stats.entradas}</strong>
-                        <small>
-                          Ind: {(promo.stats.porTipo.early_bird ?? 0) + (promo.stats.porTipo.preventa_1 ?? 0) + (promo.stats.porTipo.preventa_2 ?? 0) + (promo.stats.porTipo.general ?? 0)} · Plat: {promo.stats.porTipo.platinum} · Diam: {promo.stats.porTipo.diamond}
-                        </small>
-                      </div>
-                      <div className="promo-metric">
-                        <span>Asistentes</span>
-                        <strong>{promo.stats.asistentes}</strong>
-                        <small>{promo.stats.compras} {promo.stats.compras === 1 ? 'compra' : 'compras'}</small>
-                      </div>
-                      <div className="promo-metric">
-                        <span>Total vendido</span>
-                        <strong>S/. {promo.stats.totalVendido}</strong>
-                        <small>Recaudado</small>
-                      </div>
-                    </div>
-                  </article>
-                ))
-              )}
-            </div>
-          </section>
         ) : (
           <section className="dash-scanner-wrap">
             <div className="dash-scanner-card">
               <div className="dash-scanner-head">
                 <div>
                   <h2>Escáner de acceso</h2>
-                  <p>Apunta la cámara al código QR de la entrada para validar el ingreso.</p>
+                  <p>Apunta la cámara al código QR del pase de invitado para registrar su ingreso.</p>
                 </div>
                 {!cameraActive ? (
                   <button type="button" className="button button-primary" onClick={startCamera}>
@@ -738,7 +529,7 @@ export default function DashboardPage() {
 
               {scanningApi && (
                 <div className="scan-loading">
-                  <Loader2 size={20} className="spin-icon" /> Validando código en Firebase...
+                  <Loader2 size={20} className="spin-icon" /> Validando pase en Firebase...
                 </div>
               )}
 
@@ -764,26 +555,23 @@ export default function DashboardPage() {
                     </div>
                   </div>
 
-                  {scanResult.entrada && (
+                  {scanResult.invitado && (
                     <div className="scan-result-details">
                       <div className="scan-result-summary">
-                        <span><strong>Tipo:</strong> {scanResult.entrada.tipoNombre}</span>
-                        <span><strong>Total:</strong> S/. {scanResult.entrada.precioTotal}</span>
-                        <span><strong>Titular pago:</strong> {scanResult.entrada.pagador?.nombreTitular}</span>
-                        {scanResult.entrada.codigoPromotor && (
-                          <span><strong>Promotor:</strong> {scanResult.entrada.promotorNombre || scanResult.entrada.codigoPromotor}</span>
+                        <span>
+                          <strong>Invitado:</strong> {scanResult.invitado.nombres} {scanResult.invitado.apellidos}
+                        </span>
+                        <span>
+                          <strong>DNI:</strong> {scanResult.invitado.dni}
+                        </span>
+                        <span>
+                          <strong>Celular:</strong> {scanResult.invitado.telefono}
+                        </span>
+                        {scanResult.invitado.escaneadoEn && (
+                          <span>
+                            <strong>Escaneado:</strong> {formatDate(scanResult.invitado.escaneadoEn)}
+                          </span>
                         )}
-                        {scanResult.entrada.escaneadoEn && (
-                          <span><strong>Escaneado:</strong> {formatDate(scanResult.entrada.escaneadoEn)}</span>
-                        )}
-                      </div>
-                      <div className="dash-attendees-grid">
-                        {(scanResult.entrada.asistentes || []).map((a, i) => (
-                          <div key={i} className="dash-attendee-pill">
-                            <strong>{a.nombres} {a.apellidos}</strong>
-                            <span>DNI {a.dni}</span>
-                          </div>
-                        ))}
                       </div>
                     </div>
                   )}
@@ -818,7 +606,7 @@ export default function DashboardPage() {
                   type="text"
                   value={manualCode}
                   onChange={e => setManualCode(e.target.value)}
-                  placeholder="O ingresa el código QR manualmente (ej. CA-...)"
+                  placeholder="O ingresa el código QR manualmente (ej. GUS-...)"
                 />
                 <button type="submit" className="button button-outline" disabled={scanningApi || !manualCode.trim()}>
                   Validar código

@@ -3256,3 +3256,315 @@ input:focus-visible {
   font-size: 11px;
   line-height: 1.4;
 }
+
+/* ───────── Cumpleaños de Gustavo: Juegos & DJ + Single Ticket + /lista ───────── */
+.vibe-section {
+  position: relative;
+  padding: 125px clamp(24px, 8vw, 140px) 100px;
+  background:
+    radial-gradient(ellipse 65% 50% at 85% 20%, rgba(181, 18, 42, .16), transparent 65%),
+    #082018;
+  border-bottom: 1px solid rgba(226, 190, 118, .1);
+}
+
+.vibe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 26px;
+}
+
+.vibe-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 32px 30px;
+  border-radius: 22px;
+  background: linear-gradient(165deg, #0b4a36 0%, #07231a 60%, #240c14 100%);
+  border: 1px solid rgba(13, 117, 84, .55);
+  border-top: 3px solid #b5122a;
+  transition: transform .35s cubic-bezier(.2, .8, .2, 1), border-color .3s, box-shadow .35s;
+}
+
+.vibe-card:hover {
+  transform: translateY(-6px);
+  border-color: #e2be76;
+  box-shadow: 0 26px 55px -20px rgba(181, 18, 42, .55);
+}
+
+.vibe-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #e2be76;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .18em;
+}
+
+.vibe-card h3 {
+  margin: 4px 0 0;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 900;
+  font-size: 42px;
+  line-height: .92;
+  text-transform: uppercase;
+  color: #f7f4ef;
+}
+
+.vibe-card p {
+  margin: 0;
+  color: #bcd0c6;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.single-ticket-wrap {
+  max-width: 470px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.guest-list-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(9, 36, 27, .75);
+  border: 1px solid #173d2f;
+}
+
+.guest-list-cta span {
+  color: #b5c9bf;
+  font-size: 13px;
+}
+
+.footer-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ───────── Public /lista Page ───────── */
+.lista-page {
+  min-height: 100svh;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 0%, rgba(7, 80, 57, .42), transparent 70%),
+    #051912;
+  color: #f7f4ef;
+}
+
+.lista-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px clamp(20px, 6vw, 96px);
+  background: rgba(5, 25, 18, .85);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(226, 190, 118, .14);
+}
+
+.lista-header-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lista-main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 54px clamp(20px, 6vw, 64px) 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.lista-hero h1 {
+  margin: 0 0 18px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 900;
+  font-size: clamp(46px, 6.5vw, 84px);
+  line-height: .88;
+  text-transform: uppercase;
+}
+
+.lista-hero h1 span {
+  color: #df2944;
+  text-shadow: 0 0 28px rgba(181, 18, 42, .45);
+}
+
+.lista-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  color: #c2d4cc;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lista-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.lista-meta svg {
+  color: #e2be76;
+}
+
+.lista-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.lista-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: linear-gradient(155deg, #075039, #09241b);
+  border: 1px solid #1c7a5b;
+  color: #f6e6c2;
+  font-size: 13px;
+}
+
+.lista-count strong {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 26px;
+  line-height: 1;
+  color: #fff;
+}
+
+.lista-search {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: #09241b;
+  border: 1px solid #1e4a39;
+  color: #9db4aa;
+}
+
+.lista-search input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+}
+
+.lista-error {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(181, 18, 42, .2);
+  border: 1px solid #e8435d;
+  color: #ffd1d9;
+  font-size: 13px;
+}
+
+.lista-empty {
+  padding: 56px 24px;
+  border-radius: 20px;
+  background: #09241b;
+  border: 1px dashed #225442;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+  color: #a4bab0;
+  font-size: 14px;
+}
+
+.lista-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.lista-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 16px;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #0b3d2c 0%, #08241b 70%, #1e0b12 100%);
+  border: 1px solid #194736;
+  border-left: 3px solid #b5122a;
+  transition: transform .25s, border-color .25s;
+}
+
+.lista-card:hover {
+  transform: translateY(-3px);
+  border-color: #e2be76;
+}
+
+.lista-num {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 800;
+  font-size: 20px;
+  color: #e2be76;
+  min-width: 32px;
+}
+
+.lista-name {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f7f4ef;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lista-tag {
+  padding: 4px 9px;
+  border-radius: 99px;
+  background: rgba(7, 80, 57, .55);
+  border: 1px solid rgba(226, 190, 118, .32);
+  color: #f6e6c2;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 780px) {
+  .vibe-section {
+    padding: 84px 22px 70px;
+  }
+
+  .vibe-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vibe-card {
+    padding: 24px 22px;
+  }
+
+  .vibe-card h3 {
+    font-size: 34px;
+  }
+
+  .lista-refresh {
+    width: 100%;
+  }
+}

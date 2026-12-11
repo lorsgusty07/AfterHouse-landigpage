@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { isAdminAuthenticated } from '@/lib/admin-auth'
 import { rtdbGet, rtdbPatch } from '@/lib/firebase'
-import type { EntradaRecord } from '@/lib/entradas'
+import { CUMPLE_NODE, type InvitadoRecord } from '@/lib/cumple'
 
 export async function POST(request: Request) {
   if (!(await isAdminAuthenticated())) {
@@ -15,53 +15,51 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, status: 'not_found', message: 'Código vacío.' }, { status: 400 })
     }
 
-    // Extraer ID si viene como "CA-<id>", "BEP-<id>", "TLMF-<id>" o directamente "<id>"
-    const candidateId = rawCode.replace(/^(?:CA|BEP|TLMF)-/, '').trim()
+    const candidateId = rawCode.replace(/^GUS-/, '').trim()
 
-    let entradaId: string | null = null
-    let entrada: EntradaRecord | null = null
+    let invitadoId: string | null = null
+    let invitado: InvitadoRecord | null = null
 
     if (candidateId && !/[.#$[\]/]/.test(candidateId)) {
-      const direct = await rtdbGet<EntradaRecord>(`entrada/${candidateId}`)
+      const direct = await rtdbGet<InvitadoRecord>(`${CUMPLE_NODE}/${candidateId}`)
       if (direct) {
-        entradaId = candidateId
-        entrada = direct
+        invitadoId = candidateId
+        invitado = direct
       }
     }
 
-    // Fallback: buscar por campo codigoQr en todo el nodo entrada
-    if (!entrada) {
-      const all = await rtdbGet<Record<string, EntradaRecord>>('entrada')
+    if (!invitado) {
+      const all = await rtdbGet<Record<string, InvitadoRecord>>(CUMPLE_NODE)
       if (all) {
         const found = Object.entries(all).find(
           ([id, item]) => item?.codigoQr === rawCode || id === rawCode
         )
         if (found) {
-          entradaId = found[0]
-          entrada = found[1]
+          invitadoId = found[0]
+          invitado = found[1]
         }
       }
     }
 
-    if (!entrada || !entradaId) {
+    if (!invitado || !invitadoId) {
       return NextResponse.json(
-        { ok: false, status: 'not_found', message: 'Código QR no válido o no registrado.' },
+        { ok: false, status: 'not_found', message: 'Código QR no válido o no registrado en cumple_gustavo.' },
         { status: 404 }
       )
     }
 
-    if (entrada.escaneado) {
+    if (invitado.escaneado) {
       return NextResponse.json({
         ok: false,
         status: 'already_scanned',
-        message: 'Esta entrada ya fue escaneada · ya ingresó al evento.',
-        entradaId,
-        entrada,
+        message: 'Este pase ya fue escaneado · el invitado ya ingresó a la fiesta.',
+        invitadoId,
+        invitado,
       })
     }
 
     const escaneadoEn = new Date().toISOString()
-    await rtdbPatch(`entrada/${entradaId}`, {
+    await rtdbPatch(`${CUMPLE_NODE}/${invitadoId}`, {
       escaneado: true,
       escaneadoEn,
     })
@@ -69,13 +67,12 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       status: 'ok',
-      message: 'Acceso permitido · Entrada validada correctamente.',
-      entradaId,
-      entrada: { ...entrada, escaneado: true, escaneadoEn },
+      message: 'Acceso permitido · Invitado confirmado.',
+      invitadoId,
+      invitado: { ...invitado, escaneado: true, escaneadoEn },
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error al escanear el código.'
     return NextResponse.json({ ok: false, status: 'error', message }, { status: 500 })
   }
 }
-

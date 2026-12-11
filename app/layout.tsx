@@ -3,8 +3,8 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Chocolatada Alcohólica | After Hours',
-  description: 'Una noche inolvidable edición Navidad con DJ en vivo, música y bar premium en Hacienda Nápoles, Socabaya. Sábado 12 de diciembre.',
+  title: 'Cumpleaños de Gustavo | Lista & Pase de Invitado',
+  description: 'Confirma tu asistencia al Cumpleaños de Gustavo. Juegos y DJ en vivo · Sábado 12 de diciembre, 8:00 PM en Hacienda Nápoles, Socabaya.',
   icons: {
     icon: [
       {
